@@ -80,13 +80,14 @@ function modal(build) {
     d.showModal();
   });
 }
-function form(title, fields, okText = "Save") {
+function form(title, fields, okText = "Save", extra = null) {
   return modal((d, close) => {
     const inputs = fields.map(f => el("input", { value: f.value || "", type: f.type || "text" }));
     d.append(el("form", { onsubmit: e => { e.preventDefault(); close(inputs.map(i => i.value.trim())); } },
       el("h3", {}, title),
       fields.map((f, i) => el("label", {}, f.label, inputs[i])),
       el("div", { class: "btns" },
+        extra ? el("button", { type: "button", onclick: () => { const v = inputs.map(i => i.value.trim()); v.extra = true; close(v); } }, extra) : null,
         el("button", { type: "button", onclick: () => close(null) }, "Cancel"),
         el("button", { class: "primary" }, okText))));
     setTimeout(() => inputs[0] && inputs[0].focus(), 0);
@@ -189,13 +190,13 @@ function renderMain() {
       el("button", { title: "Zoom out", onclick: () => zoom(-1) }, "−")),
     el("h3", {}, "Campaign type"), typeList);
   nameInput = el("input", {
-    class: "name", placeholder: "Campaign name", value: curType ? D.types[curType].name : "",
+    class: "name", placeholder: "Campaign name", value: curType ? (D.types[curType].name || curType) : "",
     oninput: e => { if (curType) { D.types[curType].name = e.target.value; save(); } }
   });
   const lists = curType ? Object.keys(D.types[curType].lists) : [];
-  listBox = el("ul", {}, lists.length ? lists.map(n =>
-    el("li", { class: n === curList ? "sel" : "", onclick: () => { curList = n; query = ""; renderMain(); } }, n))
-    : el("li", { style: "opacity:.6;cursor:default" }, "No lists yet. Add some from Settings."));
+  listBox = el("div", { class: "chips" }, lists.map(n =>
+    el("button", { class: "chip" + (n === curList ? " sel" : ""), onclick: () => { curList = n; query = ""; renderMain(); } }, n)),
+    el("button", { class: "chip", title: "Add list", onclick: quickAddList }, "＋"));
   work = el("div");
   root.replaceChildren(el("div", { class: "app" },
     el("main", {}, nameInput, el("h3", {}, "Lists"), listBox, work), aside));
@@ -219,6 +220,28 @@ function renderWork() {
     iconBtn("💾", "Export", "Export as Excel or Word", exportFile)), tableWrap, countEl);
   renderRows();
 }
+function editable(node, commit) {
+  node.setAttribute("contenteditable", "true");
+  node.spellcheck = false;
+  node.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); node.blur(); } });
+  node.addEventListener("blur", () => commit(node.textContent.trim(), node));
+  return node;
+}
+const cellEl = (l, i, c) => editable(el("td", {}, l.rows[i][c] || ""), v => {
+  if ((l.rows[i][c] || "") !== v) { l.rows[i][c] = v; save(); }
+});
+const headEl = (l, k, name) => editable(el("th", {}, name), (v, node) => {
+  if (!v) { node.textContent = l.columns[k]; return; }
+  if (v !== l.columns[k]) { l.columns[k] = v; save(); }
+});
+async function quickAddList() {
+  if (!curType) return;
+  const r = await form("Add list", [{ label: "Name" }]);
+  if (r && r[0] && !D.types[curType].lists[r[0]]) {
+    D.types[curType].lists[r[0]] = { columns: [...DEFAULT_COLS], rows: [] };
+    curList = r[0]; query = ""; save(); renderMain();
+  }
+}
 function renderRows() {
   const l = curL(); if (!l) return;
   const body = el("tbody");
@@ -226,20 +249,25 @@ function renderRows() {
   l.rows.forEach((row, i) => {
     if (!matches(query, row)) return;
     shown++;
-    body.append(el("tr", {}, l.columns.map((_, c) => el("td", {}, row[c] || "")),
+    body.append(el("tr", {}, l.columns.map((_, c) => cellEl(l, i, c)),
       el("td", { class: "act" },
         el("button", { title: "Edit", onclick: () => editRow(i) }, "✎"), " ",
         el("button", { title: "Delete", onclick: () => delRow(i) }, "✕"))));
   });
   tableWrap.replaceChildren(el("table", {},
-    el("thead", {}, el("tr", {}, l.columns.map(c => el("th", {}, c)), el("th"))), body));
-  countEl.textContent = `${shown} of ${l.rows.length} records`;
+    el("thead", {}, el("tr", {}, l.columns.map((c, k) => headEl(l, k, c)), el("th"))), body));
+  countEl.textContent = `${shown} of ${l.rows.length} records · click any name or header to edit it`;
 }
 async function addRow() {
-  const l = curL();
-  const vals = l.columns.map((_, i) => i === 0 ? query.trim() : "");
-  const r = await form("Add record", l.columns.map((c, i) => ({ label: c, value: vals[i] })));
-  if (r && r.some(Boolean)) { l.rows.push(r); save(); renderRows(); }
+  let vals = curL().columns.map((_, i) => i === 0 ? query.trim() : "");
+  for (;;) {
+    const l = curL();
+    const r = await form("Add record", l.columns.map((c, i) => ({ label: c, value: vals[i] || "" })), "Save", "Edit fields");
+    if (!r) return;
+    if (r.extra) { vals = await editColumns([...r]); continue; }
+    if (r.some(Boolean)) { l.rows.push([...r]); save(); renderRows(); }
+    return;
+  }
 }
 async function editRow(i) {
   const l = curL();
@@ -465,15 +493,17 @@ async function editLists() {
     save(); renderMain();
   }
 }
-async function editColumns() {
+async function editColumns(vals) {
   const l = curL();
-  if (!l) return toast("Select a list first");
-  const r = await manage(`Columns - ${curList}`, l.columns.map((c, i) => [i, c]));
+  if (!l) { toast("Select a list first"); return vals; }
+  const r = await manage(`Fields - ${curList}`, l.columns.map((c, i) => [i, c]));
   if (r && r.length) {
     l.rows = l.rows.map(row => r.map(([o]) => (o !== null && row[o]) || ""));
     l.columns = r.map(x => x[1]);
+    if (vals) vals = r.map(([o]) => (o !== null && vals[o]) || "");
     save(); renderMain();
   }
+  return vals;
 }
 async function changePw() {
   const r = await form("Change password", [{ label: "Current password", type: "password" }, { label: "New password", type: "password" }]);
