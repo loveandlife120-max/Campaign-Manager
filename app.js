@@ -188,6 +188,9 @@ function renderMain() {
       el("button", { title: "Settings", onclick: openSettings }, "⚙"),
       el("button", { title: "Zoom in", onclick: () => zoom(1) }, "+"),
       el("button", { title: "Zoom out", onclick: () => zoom(-1) }, "−")),
+    el("div", { class: "tools wide" },
+      el("button", { title: "Save a backup and share it", onclick: shareBackup }, "💾 Save / Share"),
+      el("button", { title: "Open a backup and merge it", onclick: openBackup }, "📂 Open")),
     el("h3", {}, "Campaign type"), typeList);
   nameInput = el("input", {
     class: "name", placeholder: "Campaign name", value: curType ? (D.types[curType].name || curType) : "",
@@ -444,6 +447,70 @@ async function exportFile() {
   const title = `${D.types[curType].name || curType} - ${curList}`;
   download(fmt === "xlsx" ? buildXlsx(l.columns, rows) : buildDocx(title, l.columns, rows), `${curList}.${fmt}`);
   toast(`Exported ${rows.length} record(s)`);
+}
+
+/* ---------- backup / share / merge ---------- */
+async function shareBackup() {
+  const data = JSON.stringify({ app: "campaign-manager", version: 1, date: new Date().toISOString(), types: D.types });
+  const name = `campaign-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  const file = new File([data], name, { type: "application/json" });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: "Campaign backup" }); return; }
+    catch (e) { if (e.name === "AbortError") return; }
+  }
+  download(file, name);
+  toast("Backup file saved. Send it to your other device.");
+}
+const nk = v => String(v == null ? "" : v).trim().toLowerCase();
+function mergeTypes(src) {
+  const st = { types: 0, lists: 0, rows: 0, filled: 0 };
+  for (const [tn, t] of Object.entries(src)) {
+    if (!t || typeof t !== "object") continue;
+    if (!D.types[tn]) { D.types[tn] = { name: t.name || "", lists: {} }; st.types++; }
+    const lt = D.types[tn];
+    if (!lt.name && t.name) lt.name = t.name;
+    for (const [ln, sl] of Object.entries(t.lists || {})) {
+      if (!sl || !Array.isArray(sl.columns) || !Array.isArray(sl.rows)) continue;
+      if (!lt.lists[ln]) { lt.lists[ln] = { columns: [], rows: [] }; st.lists++; }
+      const L = lt.lists[ln];
+      sl.columns.forEach(c => { if (!L.columns.some(x => nk(x) === nk(c))) L.columns.push(String(c)); });
+      L.rows = L.rows.map(r => L.columns.map((_, i) => r[i] || ""));
+      const idx = sl.columns.map(c => L.columns.findIndex(x => nk(x) === nk(c)));
+      const byFirst = new Map();
+      const index = r => { const k = nk(r[0]); if (!byFirst.has(k)) byFirst.set(k, []); byFirst.get(k).push(r); };
+      L.rows.forEach(index);
+      for (const srow of sl.rows) {
+        const nr = Array(L.columns.length).fill("");
+        idx.forEach((d, s) => { if (d >= 0) nr[d] = String(srow[s] == null ? "" : srow[s]).trim(); });
+        if (!nr.some(Boolean)) continue;
+        const k = nk(nr[0]), cands = byFirst.get(k) || [];
+        if (cands.some(r => r.every((v, i) => nk(v) === nk(nr[i])))) continue;
+        const compat = k ? cands.find(r => r.every((v, i) => !nk(v) || !nk(nr[i]) || nk(v) === nk(nr[i]))) : null;
+        if (compat) {
+          let f = false;
+          compat.forEach((v, i) => { if (!nk(v) && nk(nr[i])) { compat[i] = nr[i]; f = true; } });
+          if (f) st.filled++;
+          continue;
+        }
+        L.rows.push(nr); index(nr); st.rows++;
+      }
+    }
+  }
+  return st;
+}
+function openBackup() {
+  const inp = el("input", { type: "file", accept: ".json,application/json" });
+  inp.onchange = async () => {
+    const f = inp.files[0]; if (!f) return;
+    try {
+      const j = JSON.parse(await f.text());
+      if (!j || typeof j.types !== "object") throw new Error("This is not a backup file");
+      const st = mergeTypes(j.types);
+      save(); renderMain();
+      toast(`Added ${st.rows} record(s), filled ${st.filled} blank field(s), ${st.lists} new list(s)`);
+    } catch (e) { toast("Open failed: " + e.message); }
+  };
+  inp.click();
 }
 
 /* ---------- settings ---------- */

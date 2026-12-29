@@ -50,3 +50,5 @@ dialog label{display:block;margin:.5rem 0}
 .chip.sel{background:var(--accent);border-color:var(--accent);color:#fff}
 td[contenteditable],th[contenteditable]{cursor:text}
 td[contenteditable]:focus,th[contenteditable]:focus{outline:2px solid var(--accent);outline-offset:-2px;background:var(--bg)}
+.tools{flex-wrap:wrap}
+.tools.wide button{width:auto;flex:1;padding:.5em .4em;white-space:nowrap}
