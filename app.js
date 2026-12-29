@@ -1,0 +1,489 @@
+"use strict";
+const KEY = "cm_data";
+const DEFAULT_COLS = ["Name", "Phone", "Notes"];
+const TITLES = new Set(["dr","doctor","mr","mrs","ms","miss","prof","professor","eng","engineer","sir","mme",
+  "دكتور","دكتوره","دكتورة","د","مهندس","مهندسه","مهندسة","استاذ","استاذه","استاذة","بروفيسور","حاج","الحاج"]);
+const FONTS = ["system-ui","Segoe UI","Arial","Tahoma","Verdana","Georgia","Times New Roman","Courier New"];
+
+const defaults = () => ({
+  auth: null,
+  settings: { theme: "light", accent: "#2563eb", font: "system-ui", size: 16 },
+  types: Object.fromEntries(["Email", "SMS", "Social Media", "Calls"].map(n => [n, { name: "", lists: {} }]))
+});
+function load() {
+  try {
+    const d = JSON.parse(localStorage.getItem(KEY));
+    if (d) { const b = defaults(); return { ...b, ...d, settings: { ...b.settings, ...d.settings } }; }
+  } catch {}
+  return defaults();
+}
+let D = load(), curType = null, curList = null, query = "";
+const save = () => localStorage.setItem(KEY, JSON.stringify(D));
+const root = document.getElementById("root");
+
+function el(tag, attrs = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (k === "class") e.className = v;
+    else if (k === "value") e.value = v;
+    else e.setAttribute(k, v);
+  }
+  for (const k of kids.flat()) if (k != null) e.append(k);
+  return e;
+}
+
+/* ---------- password ---------- */
+const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("");
+async function hashPw(pw, saltHex) {
+  const salt = Uint8Array.from(saltHex.match(/../g).map(h => parseInt(h, 16)));
+  const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveBits"]);
+  return hex(await crypto.subtle.deriveBits({ name: "PBKDF2", salt, iterations: 200000, hash: "SHA-256" }, k, 256));
+}
+const newSalt = () => hex(crypto.getRandomValues(new Uint8Array(16)));
+
+/* ---------- search ---------- */
+function normalize(t) {
+  t = String(t).toLowerCase().normalize("NFKD")
+    .replace(/[\u0300-\u036f\u064b-\u065f\u0670\u0640]/g, "")
+    .replace(/[أإآ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه");
+  const tokens = t.match(/[\p{L}\p{N}]+/gu) || [];
+  const kept = tokens.filter(x => !TITLES.has(x));
+  return (kept.length ? kept : tokens).join(" ");
+}
+function sim(a, b) {
+  const m = a.length, n = b.length; if (!m || !n) return 0;
+  let prev = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) {
+    const cur = [i];
+    for (let j = 1; j <= n; j++)
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return 1 - prev[n] / Math.max(m, n);
+}
+function matches(q, row) {
+  const qs = normalize(q).split(" ").filter(Boolean);
+  if (!qs.length) return true;
+  const text = normalize(row.join(" ")), words = text.split(" ");
+  return qs.every(t => text.includes(t) || (t.length > 3 && words.some(w => sim(t, w) >= 0.8)));
+}
+
+/* ---------- dialogs ---------- */
+function modal(build) {
+  return new Promise(res => {
+    const d = el("dialog");
+    const close = v => { d.close(); d.remove(); res(v); };
+    build(d, close);
+    d.addEventListener("cancel", () => close(null));
+    document.body.append(d);
+    d.showModal();
+  });
+}
+function form(title, fields, okText = "Save") {
+  return modal((d, close) => {
+    const inputs = fields.map(f => el("input", { value: f.value || "", type: f.type || "text" }));
+    d.append(el("form", { onsubmit: e => { e.preventDefault(); close(inputs.map(i => i.value.trim())); } },
+      el("h3", {}, title),
+      fields.map((f, i) => el("label", {}, f.label, inputs[i])),
+      el("div", { class: "btns" },
+        el("button", { type: "button", onclick: () => close(null) }, "Cancel"),
+        el("button", { class: "primary" }, okText))));
+    setTimeout(() => inputs[0] && inputs[0].focus(), 0);
+  });
+}
+const confirmBox = msg => modal((d, close) => d.append(el("p", {}, msg),
+  el("div", { class: "btns" },
+    el("button", { onclick: () => close(false) }, "Cancel"),
+    el("button", { class: "primary", onclick: () => close(true) }, "OK"))));
+function toast(msg) {
+  const t = el("div", { class: "toast" }, msg);
+  document.body.append(t); setTimeout(() => t.remove(), 2500);
+}
+function manage(title, entries) {
+  return modal((d, close) => {
+    const items = entries.map(e => ({ o: e[0], n: e[1] }));
+    let sel = -1;
+    const list = el("ul", { class: "mlist" });
+    const draw = () => list.replaceChildren(...items.map((it, i) =>
+      el("li", { class: i === sel ? "sel" : "", onclick: () => { sel = i; draw(); } }, it.n)));
+    const taken = skip => items.filter((_, i) => i !== skip).map(x => x.n);
+    const add = async () => {
+      const r = await form("Add", [{ label: "Name" }]);
+      if (r && r[0] && !taken(-1).includes(r[0])) { items.push({ o: null, n: r[0] }); sel = items.length - 1; draw(); }
+    };
+    const rename = async () => {
+      if (sel < 0) return;
+      const r = await form("Rename", [{ label: "New name", value: items[sel].n }]);
+      if (r && r[0] && !taken(sel).includes(r[0])) { items[sel].n = r[0]; draw(); }
+    };
+    const del = async () => {
+      if (sel >= 0 && await confirmBox(`Delete "${items[sel].n}"?`)) { items.splice(sel, 1); sel = -1; draw(); }
+    };
+    const move = k => {
+      if (sel < 0 || sel + k < 0 || sel + k >= items.length) return;
+      [items[sel], items[sel + k]] = [items[sel + k], items[sel]]; sel += k; draw();
+    };
+    d.append(el("h3", {}, title), list,
+      el("div", { class: "btns", style: "justify-content:flex-start" },
+        el("button", { onclick: add }, "Add"), el("button", { onclick: rename }, "Rename"),
+        el("button", { onclick: del }, "Delete"), el("button", { onclick: () => move(-1) }, "↑"),
+        el("button", { onclick: () => move(1) }, "↓")),
+      el("div", { class: "btns" },
+        el("button", { onclick: () => close(null) }, "Cancel"),
+        el("button", { class: "primary", onclick: () => close(items.map(x => [x.o, x.n])) }, "Save")));
+    draw();
+  });
+}
+
+/* ---------- settings apply ---------- */
+function applySettings() {
+  const s = D.settings, r = document.documentElement;
+  r.dataset.theme = s.theme;
+  r.style.setProperty("--accent", s.accent);
+  r.style.setProperty("--font", `"${s.font}", system-ui, sans-serif`);
+  r.style.setProperty("--fs", s.size + "px");
+}
+
+/* ---------- login ---------- */
+function renderLogin() {
+  root.replaceChildren();
+  const create = !D.auth;
+  const p1 = el("input", { type: "password", placeholder: create ? "New password" : "Password" });
+  const p2 = create ? el("input", { type: "password", placeholder: "Confirm password" }) : null;
+  const err = el("div", { class: "err" });
+  const go = async e => {
+    e.preventDefault();
+    const pw = p1.value;
+    if (create) {
+      if (pw.length < 4) return err.textContent = "Use at least 4 characters";
+      if (pw !== p2.value) return err.textContent = "Passwords do not match";
+      const salt = newSalt();
+      D.auth = { salt, hash: await hashPw(pw, salt) }; save();
+    } else if (await hashPw(pw, D.auth.salt) !== D.auth.hash) {
+      p1.value = ""; return err.textContent = "Wrong password";
+    }
+    renderMain();
+  };
+  root.append(el("form", { class: "login", onsubmit: go },
+    el("div", { class: "name" }, "Campaign Manager"),
+    el("div", {}, create ? "Create a password" : "Enter password"), p1, p2, err,
+    el("button", { class: "primary" }, create ? "Create" : "Log in")));
+  p1.focus();
+}
+
+/* ---------- main ---------- */
+let work, listBox, nameInput;
+const curL = () => curType && curList && D.types[curType].lists[curList];
+
+function renderMain() {
+  applySettings();
+  if (!D.types[curType]) { curType = Object.keys(D.types)[0] || null; curList = null; }
+  const zoom = k => { D.settings.size = Math.max(10, Math.min(32, D.settings.size + k)); save(); applySettings(); };
+  const typeList = el("ul", {}, Object.keys(D.types).map(n =>
+    el("li", { class: n === curType ? "sel" : "", onclick: () => { curType = n; curList = null; query = ""; renderMain(); } }, n)));
+  const aside = el("aside", {},
+    el("div", { class: "tools" },
+      el("button", { title: "Settings", onclick: openSettings }, "⚙"),
+      el("button", { title: "Zoom in", onclick: () => zoom(1) }, "+"),
+      el("button", { title: "Zoom out", onclick: () => zoom(-1) }, "−")),
+    el("h3", {}, "Campaign type"), typeList);
+  nameInput = el("input", {
+    class: "name", placeholder: "Campaign name", value: curType ? D.types[curType].name : "",
+    oninput: e => { if (curType) { D.types[curType].name = e.target.value; save(); } }
+  });
+  const lists = curType ? Object.keys(D.types[curType].lists) : [];
+  listBox = el("ul", {}, lists.length ? lists.map(n =>
+    el("li", { class: n === curList ? "sel" : "", onclick: () => { curList = n; query = ""; renderMain(); } }, n))
+    : el("li", { style: "opacity:.6;cursor:default" }, "No lists yet. Add some from Settings."));
+  work = el("div");
+  root.replaceChildren(el("div", { class: "app" },
+    el("main", {}, nameInput, el("h3", {}, "Lists"), listBox, work), aside));
+  renderWork();
+}
+
+function iconBtn(icon, text, title, fn, cls = "") {
+  return el("button", { class: cls, title, onclick: fn }, icon, el("span", { class: "txt" }, " " + text));
+}
+let tableWrap, countEl;
+function renderWork() {
+  work.replaceChildren();
+  const l = curL(); if (!l) return;
+  const inp = el("input", { type: "search", placeholder: "Search...", value: query,
+    oninput: e => { query = e.target.value; renderRows(); } });
+  tableWrap = el("div", { class: "scroll" });
+  countEl = el("div", { class: "count" });
+  work.append(el("div", { class: "bar" }, inp,
+    iconBtn("＋", "Add", "Add record", addRow, "primary"),
+    iconBtn("📥", "Import", "Import from Excel or Word", importFile),
+    iconBtn("💾", "Export", "Export as Excel or Word", exportFile)), tableWrap, countEl);
+  renderRows();
+}
+function renderRows() {
+  const l = curL(); if (!l) return;
+  const body = el("tbody");
+  let shown = 0;
+  l.rows.forEach((row, i) => {
+    if (!matches(query, row)) return;
+    shown++;
+    body.append(el("tr", {}, l.columns.map((_, c) => el("td", {}, row[c] || "")),
+      el("td", { class: "act" },
+        el("button", { title: "Edit", onclick: () => editRow(i) }, "✎"), " ",
+        el("button", { title: "Delete", onclick: () => delRow(i) }, "✕"))));
+  });
+  tableWrap.replaceChildren(el("table", {},
+    el("thead", {}, el("tr", {}, l.columns.map(c => el("th", {}, c)), el("th"))), body));
+  countEl.textContent = `${shown} of ${l.rows.length} records`;
+}
+async function addRow() {
+  const l = curL();
+  const vals = l.columns.map((_, i) => i === 0 ? query.trim() : "");
+  const r = await form("Add record", l.columns.map((c, i) => ({ label: c, value: vals[i] })));
+  if (r && r.some(Boolean)) { l.rows.push(r); save(); renderRows(); }
+}
+async function editRow(i) {
+  const l = curL();
+  const r = await form("Edit record", l.columns.map((c, k) => ({ label: c, value: l.rows[i][k] || "" })));
+  if (r) { l.rows[i] = r; save(); renderRows(); }
+}
+async function delRow(i) {
+  if (await confirmBox("Delete this record?")) { curL().rows.splice(i, 1); save(); renderRows(); }
+}
+
+/* ---------- zip / office files ---------- */
+async function unzip(buf) {
+  const dv = new DataView(buf), u8 = new Uint8Array(buf);
+  let e = u8.length - 22;
+  while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw new Error("This is not a valid xlsx or docx file");
+  const n = dv.getUint16(e + 10, true); let p = dv.getUint32(e + 16, true); const out = {};
+  for (let i = 0; i < n; i++) {
+    const method = dv.getUint16(p + 10, true), cs = dv.getUint32(p + 20, true),
+      nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true),
+      cl = dv.getUint16(p + 32, true), off = dv.getUint32(p + 42, true);
+    const name = new TextDecoder().decode(u8.subarray(p + 46, p + 46 + nl));
+    const start = off + 30 + dv.getUint16(off + 26, true) + dv.getUint16(off + 28, true);
+    out[name] = { method, raw: u8.subarray(start, start + cs) };
+    p += 46 + nl + xl + cl;
+  }
+  return out;
+}
+async function entryText(ent) {
+  if (!ent) return null;
+  let data = ent.raw;
+  if (ent.method === 8) {
+    const s = new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+    data = new Uint8Array(await new Response(s).arrayBuffer());
+  }
+  return new TextDecoder().decode(data);
+}
+const crcT = (() => { const t = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = b => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = crcT[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+function makeZip(files, mime) {
+  const enc = new TextEncoder(), parts = [], cd = []; let off = 0, n = 0;
+  for (const [name, txt] of Object.entries(files)) {
+    const nb = enc.encode(name), data = enc.encode(txt), crc = crc32(data);
+    const lh = new DataView(new ArrayBuffer(30));
+    lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true);
+    lh.setUint32(14, crc, true); lh.setUint32(18, data.length, true); lh.setUint32(22, data.length, true);
+    lh.setUint16(26, nb.length, true);
+    parts.push(new Uint8Array(lh.buffer), nb, data);
+    const ch = new DataView(new ArrayBuffer(46));
+    ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true);
+    ch.setUint32(16, crc, true); ch.setUint32(20, data.length, true); ch.setUint32(24, data.length, true);
+    ch.setUint16(28, nb.length, true); ch.setUint32(42, off, true);
+    cd.push(new Uint8Array(ch.buffer), nb);
+    off += 30 + nb.length + data.length; n++;
+  }
+  const size = cd.reduce((s, x) => s + x.length, 0), eo = new DataView(new ArrayBuffer(22));
+  eo.setUint32(0, 0x06054b50, true); eo.setUint16(8, n, true); eo.setUint16(10, n, true);
+  eo.setUint32(12, size, true); eo.setUint32(16, off, true);
+  return new Blob([...parts, ...cd, eo.buffer], { type: mime });
+}
+const esc = s => String(s).replace(/[<>&"']/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&apos;" }[c]));
+const colName = i => { let s = ""; for (i++; i > 0; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + (i - 1) % 26) + s; return s; };
+const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+const PKG = "http://schemas.openxmlformats.org/package/2006/relationships";
+const CT = "http://schemas.openxmlformats.org/package/2006/content-types";
+const XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+
+function buildXlsx(cols, rows) {
+  const all = [cols, ...rows];
+  const sheet = all.map((r, i) => `<row r="${i + 1}">` + r.map((v, c) =>
+    `<c r="${colName(c)}${i + 1}" t="inlineStr"><is><t xml:space="preserve">${esc(v)}</t></is></c>`).join("") + "</row>").join("");
+  return makeZip({
+    "[Content_Types].xml": `${XML}<Types xmlns="${CT}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`,
+    "_rels/.rels": `${XML}<Relationships xmlns="${PKG}"><Relationship Id="rId1" Type="${REL}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+    "xl/workbook.xml": `${XML}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="${REL}"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+    "xl/_rels/workbook.xml.rels": `${XML}<Relationships xmlns="${PKG}"><Relationship Id="rId1" Type="${REL}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`,
+    "xl/worksheets/sheet1.xml": `${XML}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${sheet}</sheetData></worksheet>`
+  }, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+}
+function buildDocx(title, cols, rows) {
+  const cell = (v, b) => `<w:tc><w:p><w:r>${b ? "<w:rPr><w:b/></w:rPr>" : ""}<w:t xml:space="preserve">${esc(v)}</w:t></w:r></w:p></w:tc>`;
+  const line = (r, b) => `<w:tr>${r.map(v => cell(v, b)).join("")}</w:tr>`;
+  const bd = ["top", "left", "bottom", "right", "insideH", "insideV"].map(s => `<w:${s} w:val="single" w:sz="4" w:color="808080"/>`).join("");
+  const body = `<w:p><w:r><w:rPr><w:b/><w:sz w:val="32"/></w:rPr><w:t xml:space="preserve">${esc(title)}</w:t></w:r></w:p>` +
+    `<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblBorders>${bd}</w:tblBorders></w:tblPr><w:tblGrid>${cols.map(() => '<w:gridCol w:w="2000"/>').join("")}</w:tblGrid>` +
+    line(cols, true) + rows.map(r => line(cols.map((_, i) => r[i] || ""), false)).join("") + "</w:tbl><w:p/>";
+  return makeZip({
+    "[Content_Types].xml": `${XML}<Types xmlns="${CT}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`,
+    "_rels/.rels": `${XML}<Relationships xmlns="${PKG}"><Relationship Id="rId1" Type="${REL}/officeDocument" Target="word/document.xml"/></Relationships>`,
+    "word/document.xml": `${XML}<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`
+  }, "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+}
+function download(blob, name) {
+  const a = el("a", { href: URL.createObjectURL(blob), download: name });
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+const parseXml = s => new DOMParser().parseFromString(s, "application/xml");
+
+async function readXlsx(files) {
+  const ss = await entryText(files["xl/sharedStrings.xml"]);
+  const shared = ss ? [...parseXml(ss).getElementsByTagName("si")].map(si =>
+    [...si.getElementsByTagName("t")].map(t => t.textContent).join("")) : [];
+  const key = Object.keys(files).filter(k => /^xl\/worksheets\/sheet\d+\.xml$/.test(k)).sort()[0];
+  if (!key) throw new Error("No sheet found");
+  const doc = parseXml(await entryText(files[key]));
+  return [...doc.getElementsByTagName("row")].map(r => {
+    const row = [];
+    for (const c of r.getElementsByTagName("c")) {
+      const ref = (c.getAttribute("r") || "").replace(/\d+/g, "");
+      let idx = 0; for (const ch of ref) idx = idx * 26 + ch.charCodeAt(0) - 64;
+      idx = idx ? idx - 1 : row.length;
+      const t = c.getAttribute("t"), v = c.getElementsByTagName("v")[0];
+      let val = "";
+      if (t === "s" && v) val = shared[+v.textContent] || "";
+      else if (t === "inlineStr") val = [...c.getElementsByTagName("t")].map(x => x.textContent).join("");
+      else if (v) val = v.textContent;
+      row[idx] = val.trim();
+    }
+    return Array.from(row, x => x || "");
+  });
+}
+async function readDocx(files) {
+  const doc = parseXml(await entryText(files["word/document.xml"]));
+  const text = n => [...n.getElementsByTagName("w:t")].map(t => t.textContent).join("").trim();
+  const tbl = doc.getElementsByTagName("w:tbl")[0];
+  if (tbl) return { rows: [...tbl.getElementsByTagName("w:tr")].map(tr => [...tr.getElementsByTagName("w:tc")].map(text)), header: true };
+  return { rows: [...doc.getElementsByTagName("w:p")].map(p => [text(p)]).filter(r => r[0]), header: false };
+}
+
+async function importFile() {
+  const inp = el("input", { type: "file", accept: ".xlsx,.docx" });
+  inp.onchange = async () => {
+    const f = inp.files[0]; if (!f) return;
+    try {
+      const files = await unzip(await f.arrayBuffer());
+      let rows, header = true;
+      if (files["word/document.xml"]) ({ rows, header } = await readDocx(files));
+      else rows = await readXlsx(files);
+      rows = rows.filter(r => r.some(Boolean));
+      if (!rows.length) return toast("No data found in the file");
+      const l = curL();
+      let head = null, body = rows;
+      if (header) { head = rows[0].map((h, i) => h || `Column ${i + 1}`); body = rows.slice(1); }
+      if (!l.rows.length && head) l.columns = head;
+      const n = l.columns.length;
+      let map;
+      if (head) {
+        const low = l.columns.map(c => c.toLowerCase());
+        map = head.map(h => { const i = low.indexOf(h.toLowerCase()); return i < 0 ? null : i; });
+        if (map.every(m => m === null)) map = head.map((_, i) => i);
+      } else map = body[0].map((_, i) => i);
+      const seen = new Set(l.rows.map(r => JSON.stringify(r)));
+      let added = 0;
+      for (const r of body) {
+        const row = Array(n).fill("");
+        map.forEach((dst, src) => { if (dst !== null && dst < n && r[src] != null) row[dst] = r[src]; });
+        const k = JSON.stringify(row);
+        if (!seen.has(k)) { seen.add(k); l.rows.push(row); added++; }
+      }
+      save(); renderWork(); toast(`Added ${added} record(s)`);
+    } catch (e) { toast("Import failed: " + e.message); }
+  };
+  inp.click();
+}
+async function exportFile() {
+  const l = curL();
+  const rows = l.rows.filter(r => matches(query, r));
+  const fmt = await modal((d, close) => d.append(el("h3", {}, "Export as"),
+    el("div", { class: "btns" },
+      el("button", { onclick: () => close(null) }, "Cancel"),
+      el("button", { onclick: () => close("docx") }, "Word (.docx)"),
+      el("button", { class: "primary", onclick: () => close("xlsx") }, "Excel (.xlsx)"))));
+  if (!fmt) return;
+  const title = `${D.types[curType].name || curType} - ${curList}`;
+  download(fmt === "xlsx" ? buildXlsx(l.columns, rows) : buildDocx(title, l.columns, rows), `${curList}.${fmt}`);
+  toast(`Exported ${rows.length} record(s)`);
+}
+
+/* ---------- settings ---------- */
+function openSettings() {
+  const s = D.settings;
+  modal((d, close) => {
+    const theme = el("select", {}, ["light", "dark", "blue"].map(t => el("option", { value: t, ...(t === s.theme ? { selected: "" } : {}) }, t[0].toUpperCase() + t.slice(1))));
+    const accent = el("input", { type: "color", value: s.accent });
+    const font = el("select", {}, FONTS.map(f => el("option", { value: f, ...(f === s.font ? { selected: "" } : {}) }, f)));
+    const size = el("input", { type: "number", min: 10, max: 32, value: s.size });
+    const go = fn => () => { close(null); fn(); };
+    d.append(el("h3", {}, "Settings"),
+      el("label", {}, "Theme", theme), el("label", {}, "Accent color", accent),
+      el("label", {}, "Font", font), el("label", {}, "Font size", size),
+      el("div", { class: "btns", style: "justify-content:flex-start" },
+        el("button", { onclick: go(editTypes) }, "Edit campaign types"),
+        el("button", { onclick: go(editLists) }, "Edit lists"),
+        el("button", { onclick: go(editColumns) }, "Edit columns"),
+        el("button", { onclick: go(changePw) }, "Change password"),
+        el("button", { onclick: go(renderLogin) }, "Lock")),
+      el("div", { class: "btns" },
+        el("button", { onclick: () => close(null) }, "Cancel"),
+        el("button", { class: "primary", onclick: () => {
+          Object.assign(s, { theme: theme.value, accent: accent.value, font: font.value,
+            size: Math.max(10, Math.min(32, +size.value || 16)) });
+          save(); close(null); renderMain();
+        } }, "Apply")));
+  });
+}
+async function editTypes() {
+  const r = await manage("Campaign types", Object.keys(D.types).map(n => [n, n]));
+  if (r && r.length) {
+    const old = D.types; D.types = {};
+    r.forEach(([o, n]) => D.types[n] = (o !== null && old[o]) || { name: "", lists: {} });
+    save(); renderMain();
+  }
+}
+async function editLists() {
+  if (!curType) return;
+  const old = D.types[curType].lists;
+  const r = await manage(`Lists - ${curType}`, Object.keys(old).map(n => [n, n]));
+  if (r) {
+    const lists = {};
+    r.forEach(([o, n]) => lists[n] = (o !== null && old[o]) || { columns: [...DEFAULT_COLS], rows: [] });
+    D.types[curType].lists = lists;
+    if (!lists[curList]) curList = null;
+    save(); renderMain();
+  }
+}
+async function editColumns() {
+  const l = curL();
+  if (!l) return toast("Select a list first");
+  const r = await manage(`Columns - ${curList}`, l.columns.map((c, i) => [i, c]));
+  if (r && r.length) {
+    l.rows = l.rows.map(row => r.map(([o]) => (o !== null && row[o]) || ""));
+    l.columns = r.map(x => x[1]);
+    save(); renderMain();
+  }
+}
+async function changePw() {
+  const r = await form("Change password", [{ label: "Current password", type: "password" }, { label: "New password", type: "password" }]);
+  if (!r) return;
+  if (await hashPw(r[0], D.auth.salt) !== D.auth.hash) return toast("Wrong password");
+  if (r[1].length < 4) return toast("Use at least 4 characters");
+  const salt = newSalt();
+  D.auth = { salt, hash: await hashPw(r[1], salt) }; save(); toast("Password changed");
+}
+
+applySettings();
+renderLogin();
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
