@@ -52,3 +52,5 @@ td[contenteditable],th[contenteditable]{cursor:text}
 td[contenteditable]:focus,th[contenteditable]:focus{outline:2px solid var(--accent);outline-offset:-2px;background:var(--bg)}
 .tools{flex-wrap:wrap}
 .tools.wide button{width:auto;flex:1;padding:.5em .4em;white-space:nowrap}
+td[contenteditable]{background:var(--bg)}
+td.act button{min-width:2em}

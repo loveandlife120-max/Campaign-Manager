@@ -212,6 +212,7 @@ function iconBtn(icon, text, title, fn, cls = "") {
 let tableWrap, countEl;
 function renderWork() {
   work.replaceChildren();
+  unlocked = new Set();
   const l = curL(); if (!l) return;
   const inp = el("input", { type: "search", placeholder: "Search...", value: query,
     oninput: e => { query = e.target.value; renderRows(); } });
@@ -230,13 +231,19 @@ function editable(node, commit) {
   node.addEventListener("blur", () => commit(node.textContent.trim(), node));
   return node;
 }
-const cellEl = (l, i, c) => editable(el("td", {}, l.rows[i][c] || ""), v => {
-  if ((l.rows[i][c] || "") !== v) { l.rows[i][c] = v; save(); }
-});
-const headEl = (l, k, name) => editable(el("th", {}, name), (v, node) => {
-  if (!v) { node.textContent = l.columns[k]; return; }
-  if (v !== l.columns[k]) { l.columns[k] = v; save(); }
-});
+let unlocked = new Set();
+const cellEl = (l, i, c) => {
+  const td = el("td", {}, l.rows[i][c] || "");
+  if (!unlocked.has(l.rows[i])) return td;
+  return editable(td, v => { if ((l.rows[i][c] || "") !== v) { l.rows[i][c] = v; save(); } });
+};
+const headEl = (l, k, name) => el("th", {}, name);
+async function copyRow(row) {
+  const txt = row.map(v => v || "").join("\t");
+  try { await navigator.clipboard.writeText(txt); }
+  catch { const ta = el("textarea"); ta.value = txt; document.body.append(ta); ta.select(); document.execCommand("copy"); ta.remove(); }
+  toast("Row copied");
+}
 async function quickAddList() {
   if (!curType) return;
   const r = await form("Add list", [{ label: "Name" }]);
@@ -252,14 +259,17 @@ function renderRows() {
   l.rows.forEach((row, i) => {
     if (!matches(query, row)) return;
     shown++;
+    const open = unlocked.has(row);
     body.append(el("tr", {}, l.columns.map((_, c) => cellEl(l, i, c)),
       el("td", { class: "act" },
-        el("button", { title: "Edit", onclick: () => editRow(i) }, "✎"), " ",
+        el("button", { title: "Copy row", onclick: () => copyRow(row) }, "📋"), " ",
+        el("button", { title: open ? "Lock row" : "Unlock to edit", class: open ? "primary" : "",
+          onclick: () => { if (open) unlocked.delete(row); else unlocked.add(row); renderRows(); } }, open ? "🔓" : "🔒"), " ",
         el("button", { title: "Delete", onclick: () => delRow(i) }, "✕"))));
   });
   tableWrap.replaceChildren(el("table", {},
     el("thead", {}, el("tr", {}, l.columns.map((c, k) => headEl(l, k, c)), el("th"))), body));
-  countEl.textContent = `${shown} of ${l.rows.length} records · click any name or header to edit it`;
+  countEl.textContent = `${shown} of ${l.rows.length} records · tap 🔒 on a row to edit it`;
 }
 async function addRow() {
   let vals = curL().columns.map((_, i) => i === 0 ? query.trim() : "");
@@ -278,7 +288,11 @@ async function editRow(i) {
   if (r) { l.rows[i] = r; save(); renderRows(); }
 }
 async function delRow(i) {
-  if (await confirmBox("Delete this record?")) { curL().rows.splice(i, 1); save(); renderRows(); }
+  const row = curL().rows[i];
+  const label = row.filter(Boolean).slice(0, 2).join(" - ") || "this record";
+  if (await confirmBox(`Delete "${label}"? This cannot be undone.`)) {
+    unlocked.delete(row); curL().rows.splice(i, 1); save(); renderRows();
+  }
 }
 
 /* ---------- zip / office files ---------- */
