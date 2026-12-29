@@ -69,3 +69,8 @@ textarea{width:100%;background:var(--panel);border:1px solid var(--head);border-
 .fld:last-child{border:0}
 td{cursor:cell}
 td[contenteditable]{cursor:text}
+.field{margin:.6rem 0}
+.lbl{display:block;margin-bottom:.2rem}
+.chk{display:flex;gap:.4rem;align-items:center;margin:.5rem 0;cursor:pointer;font-size:.9em}
+.chk input{width:auto}
+.sum{max-height:40vh;margin:.6rem 0}

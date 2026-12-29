@@ -84,11 +84,12 @@ function form(title, fields, okText = "Save", extra = null) {
   return modal((d, close) => {
     const ctrls = fields.map(fieldControl);
     const inputs = ctrls.map(c => c.input);
-    d.append(el("form", { onsubmit: e => { e.preventDefault(); close(inputs.map(i => i.value.trim())); } },
+    const collect = () => { const v = inputs.map(i => i.value.trim()); v.metas = ctrls.map(c => c.getMeta ? c.getMeta() : null); return v; };
+    d.append(el("form", { onsubmit: e => { e.preventDefault(); close(collect()); } },
       el("h3", {}, title),
-      fields.map((f, i) => el("label", {}, f.label, ctrls[i].node)),
+      fields.map((f, i) => el("div", { class: "field" }, el("span", { class: "lbl" }, f.label), ctrls[i].node)),
       el("div", { class: "btns" },
-        extra ? el("button", { type: "button", onclick: () => { const v = inputs.map(i => i.value.trim()); v.extra = true; close(v); } }, extra) : null,
+        extra ? el("button", { type: "button", onclick: () => { const v = collect(); v.extra = true; close(v); } }, extra) : null,
         el("button", { type: "button", onclick: () => close(null) }, "Cancel"),
         el("button", { class: "primary" }, okText))));
     setTimeout(() => inputs[0] && inputs[0].focus(), 0);
@@ -226,7 +227,8 @@ function renderWork() {
   work.append(el("div", { class: "bar" }, inp,
     iconBtn("＋", "Add", "Add record", addRow, "primary"),
     iconBtn("📥", "Import", "Import from Excel or Word", importFile),
-    iconBtn("💾", "Export", "Export as Excel or Word", exportFile)), tableWrap, countEl);
+    iconBtn("💾", "Export", "Export as Excel or Word", exportFile),
+    iconBtn("📊", "Summary", "Totals per day, week, month or year", openSummary)), tableWrap, countEl);
   renderRows();
 }
 function editable(node, commit) {
@@ -289,6 +291,7 @@ async function addRow() {
     const l = curL();
     const r = await form("Add record", l.columns.map((c, i) => fieldSpec(l, i, c, vals[i] || "")), "Save", "Edit fields");
     if (!r) return;
+    applyMetas(l, r);
     if (r.extra) { vals = await editColumns([...r]); continue; }
     if (r.some(Boolean)) { l.rows.push([...r]); save(); renderRows(); }
     return;
@@ -497,16 +500,21 @@ function ensureMeta(l, i) {
   if (!l.meta[i]) l.meta[i] = { type: metaOf(l, i).type, options: [] };
   return l.meta[i];
 }
+const parseOpts = t => [...new Set(t.split("\n").map(s => s.trim()).filter(Boolean))];
 function fieldSpec(l, i, label, value) {
-  const m = metaOf(l, i), f = { label, value, kind: m.type };
-  if (m.type === "list") {
-    f.options = m.options;
-    f.onAdd = t => {
-      const mm = ensureMeta(l, i);
-      if (!mm.options.some(o => nk(o) === nk(t))) { mm.options.push(t); save(); }
-    };
-  }
-  return f;
+  const m = metaOf(l, i);
+  return { label, value, kind: m.type, options: m.options || [], dd: m.type !== "date" };
+}
+function applyMetas(l, r) {
+  (r.metas || []).forEach((m, i) => {
+    if (!m) return;
+    const cur = metaOf(l, i);
+    if (m.type !== cur.type || JSON.stringify(m.options) !== JSON.stringify(cur.options || [])) {
+      ensureMeta(l, i);
+      l.meta[i] = { type: m.type, options: m.options };
+    }
+  });
+  save();
 }
 function fieldControl(f) {
   const input = el("input", { value: f.value || "", type: f.type || "text" });
@@ -514,21 +522,36 @@ function fieldControl(f) {
     const b = el("button", { type: "button", class: "mini", onclick: () => { input.value = today(); } }, "📅 Today");
     return { input, node: el("div", { class: "row" }, input, b) };
   }
-  if (f.kind === "list") return { input, node: suggest(input, f) };
-  return { input, node: input };
+  if (!f.dd) return { input, node: input };
+  const ta = el("textarea", { rows: 4, placeholder: "Type the names for this dropdown, one per line" });
+  ta.value = (f.options || []).join("\n");
+  const chk = el("input", { type: "checkbox" });
+  chk.checked = f.kind === "list";
+  const sync = () => { ta.style.display = chk.checked ? "block" : "none"; };
+  chk.addEventListener("change", () => { sync(); if (chk.checked) ta.focus(); });
+  sync();
+  const sg = suggest(input, {
+    enabled: () => chk.checked,
+    getOptions: () => parseOpts(ta.value),
+    onAdd: t => { ta.value = (ta.value.trim() ? ta.value.trim() + "\n" : "") + t; }
+  });
+  const toggle = el("label", { class: "chk" }, chk, " Dropdown list for this field");
+  return { input, node: el("div", {}, sg, toggle, ta),
+    getMeta: () => ({ type: chk.checked ? "list" : "text", options: parseOpts(ta.value) }) };
 }
 function suggest(input, f) {
   const box = el("ul", { class: "suggest" });
   box.hidden = true;
   let items = [], hi = -1;
   const mark = () => [...box.children].forEach((li, i) => li.classList.toggle("hi", i === hi));
-  const pick = it => { input.value = it.t; if (it.add && f.onAdd) f.onAdd(it.t); box.hidden = true; };
+  const pick = it => { input.value = it.t; if (it.add) f.onAdd(it.t); box.hidden = true; };
   const show = () => {
-    const q = input.value.trim(), nq = normalize(q);
-    const opts = f.options.filter(o => !q || matches(q, [o]))
+    if (!f.enabled()) { box.hidden = true; return; }
+    const all = f.getOptions(), q = input.value.trim(), nq = normalize(q);
+    const opts = all.filter(o => !q || matches(q, [o]))
       .sort((a, b) => (normalize(b).startsWith(nq) ? 1 : 0) - (normalize(a).startsWith(nq) ? 1 : 0)).slice(0, 8);
     items = opts.map(t => ({ t }));
-    if (q && !f.options.some(o => nk(o) === nk(q))) items.push({ t: q, add: true });
+    if (q && !all.some(o => nk(o) === nk(q))) items.push({ t: q, add: true });
     hi = -1;
     box.replaceChildren(...items.map(it => el("li", { onmousedown: e => { e.preventDefault(); pick(it); } },
       it.add ? `＋ Add "${it.t}" to this list` : it.t)));
@@ -584,6 +607,98 @@ function openListOptions() {
           });
           save(); close(null); renderMain();
         } }, "Apply")));
+  });
+}
+
+/* ---------- summary by week / month ---------- */
+const latin = s => String(s == null ? "" : s).replace(/[٠-٩]/g, d => "٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace("٫", ".");
+const isoDate = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+function parseDate(v) {
+  const s = latin(v).trim();
+  if (!s) return null;
+  let m, y, mo, d;
+  if ((m = s.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/))) { y = +m[1]; mo = +m[2]; d = +m[3]; }
+  else if ((m = s.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})/))) { d = +m[1]; mo = +m[2]; y = +m[3]; }
+  else if (/^\d{5}(\.\d+)?$/.test(s) && +s > 20000 && +s < 80000) {
+    const t = new Date(Date.UTC(1899, 11, 30) + Math.floor(+s) * 864e5);
+    y = t.getUTCFullYear(); mo = t.getUTCMonth() + 1; d = t.getUTCDate();
+  } else return null;
+  const dt = new Date(y, mo - 1, d);
+  return dt.getMonth() === mo - 1 ? dt : null;
+}
+function parseNum(v) {
+  let s = latin(v).trim().replace(/^[^\d\-.]+|[^\d]+$/g, "").replace(/[,٬\s]/g, "");
+  return /^-?\d+(\.\d+)?$/.test(s) ? parseFloat(s) : null;
+}
+function periodOf(dt, mode, ws) {
+  if (mode === "day") return { k: isoDate(dt), label: isoDate(dt) };
+  if (mode === "year") return { k: String(dt.getFullYear()), label: String(dt.getFullYear()) };
+  if (mode === "month") {
+    const k = isoDate(dt).slice(0, 7);
+    return { k, label: `${k} (${dt.toLocaleString("en", { month: "long" })})` };
+  }
+  const diff = (dt.getDay() - ws + 7) % 7;
+  const st = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate() - diff);
+  const en = new Date(st.getFullYear(), st.getMonth(), st.getDate() + 6);
+  return { k: isoDate(st), label: `${isoDate(st)} → ${isoDate(en)}` };
+}
+const fmtNum = n => (Math.round(n * 100) / 100).toLocaleString("en-US", { maximumFractionDigits: 2 });
+function openSummary() {
+  const l = curL(); if (!l) return;
+  const rows = l.rows.filter(r => matches(query, r));
+  const stats = l.columns.map((_, c) => {
+    const vals = rows.map(r => r[c]).filter(v => String(v || "").trim()), n = vals.length || 1;
+    return { d: vals.filter(v => parseDate(v)).length / n, n: vals.filter(v => parseNum(v) !== null).length / n };
+  });
+  let dc = l.columns.findIndex((_, i) => metaOf(l, i).type === "date");
+  if (dc < 0) { const best = stats.reduce((b, s, i) => s.d > stats[b].d ? i : b, 0); dc = stats[best].d >= 0.6 ? best : 0; }
+  const phoneLike = /phone|mobile|tel|id|رقم|موبايل|تليفون|هاتف/i, hint = /amount|price|total|qty|quantity|sum|cost|paid|value|مبلغ|سعر|كمية|اجمالي|إجمالي/i;
+  const cands = l.columns.map((c, i) => i).filter(i => i !== dc && stats[i].n >= 0.6 && !phoneLike.test(l.columns[i]));
+  const nc = cands.find(i => hint.test(l.columns[i])) ?? cands[0] ?? -1;
+  modal((d, close) => {
+    const colSel = (val, withNone) => el("select", {},
+      withNone ? el("option", { value: "" }, "— none (count only) —") : null,
+      l.columns.map((c, i) => el("option", { value: i, ...(i === val ? { selected: "" } : {}) }, c)));
+    const dateSel = colSel(dc, false), numSel = colSel(nc, true);
+    const modeSel = el("select", {}, [["week", "Week"], ["month", "Month"], ["day", "Day"], ["year", "Year"]]
+      .map(([v, t]) => el("option", { value: v }, t)));
+    const wsSel = el("select", {}, [["6", "Saturday"], ["0", "Sunday"], ["1", "Monday"]]
+      .map(([v, t]) => el("option", { value: v }, t)));
+    const out = el("div", { class: "scroll sum" }), note = el("div", { class: "count" });
+    let data = [];
+    const refresh = () => {
+      const di = +dateSel.value, ni = numSel.value === "" ? -1 : +numSel.value;
+      const groups = new Map(); let skipped = 0;
+      for (const r of rows) {
+        const dt = parseDate(r[di]), n = ni >= 0 ? parseNum(r[ni]) : 0;
+        if (!dt || n === null) { skipped++; continue; }
+        const p = periodOf(dt, modeSel.value, +wsSel.value);
+        const g = groups.get(p.k) || { label: p.label, count: 0, sum: 0 };
+        g.count++; g.sum += n; groups.set(p.k, g);
+      }
+      const list = [...groups.entries()].sort((a, b) => a[0] < b[0] ? -1 : 1).map(x => x[1]);
+      const head = ni >= 0 ? ["Period", "Records", `Total (${l.columns[ni]})`, "Average"] : ["Period", "Records"];
+      const line = g => ni >= 0 ? [g.label, String(g.count), fmtNum(g.sum), fmtNum(g.sum / g.count)] : [g.label, String(g.count)];
+      const all = list.reduce((t, g) => ({ label: "Total", count: t.count + g.count, sum: t.sum + g.sum }), { label: "Total", count: 0, sum: 0 });
+      data = [head, ...list.map(line), ...(list.length ? [line(all)] : [])];
+      out.replaceChildren(el("table", {},
+        el("thead", {}, el("tr", {}, head.map(h => el("th", {}, h)))),
+        el("tbody", {}, data.slice(1).map((r, i) => el("tr", { style: i === data.length - 2 ? "font-weight:700" : "" }, r.map(c => el("td", {}, c)))))));
+      note.textContent = `${rows.length} record(s) from the current search` + (skipped ? ` · ${skipped} skipped (no valid date or number)` : "");
+      wsSel.parentElement.style.display = modeSel.value === "week" ? "block" : "none";
+    };
+    [dateSel, numSel, modeSel, wsSel].forEach(s => s.addEventListener("change", refresh));
+    d.append(el("h3", {}, `Summary - ${curList}`),
+      el("div", { class: "field" }, el("span", { class: "lbl" }, "Date column"), dateSel),
+      el("div", { class: "field" }, el("span", { class: "lbl" }, "Number column"), numSel),
+      el("div", { class: "field" }, el("span", { class: "lbl" }, "Group by"), modeSel),
+      el("div", { class: "field" }, el("span", { class: "lbl" }, "Week starts on"), wsSel),
+      out, note,
+      el("div", { class: "btns" },
+        el("button", { onclick: async () => { await navigator.clipboard.writeText(data.map(r => r.join("\t")).join("\n")).catch(() => {}); toast("Summary copied"); } }, "📋 Copy"),
+        el("button", { onclick: () => download(buildXlsx(data[0], data.slice(1)), `summary-${curList}.xlsx`) }, "💾 Excel"),
+        el("button", { class: "primary", onclick: () => close(null) }, "Close")));
+    refresh();
   });
 }
 
