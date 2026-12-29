@@ -239,13 +239,54 @@ function editable(node, commit) {
   return node;
 }
 let unlocked = new Set();
-const cellEl = (l, i, c) => {
+let cellSel = null, dragging = false, baseCount = "";
+const normRect = s => ({ r1: Math.min(s.r1, s.r2), r2: Math.max(s.r1, s.r2), c1: Math.min(s.c1, s.c2), c2: Math.max(s.c1, s.c2) });
+function paintSel() {
+  if (!tableWrap || !countEl) return;
+  const rc = cellSel && normRect(cellSel);
+  let n = 0, sum = 0, nums = 0;
+  tableWrap.querySelectorAll("td[data-vr]").forEach(td => {
+    const r = +td.dataset.vr, c = +td.dataset.c;
+    const on = !!rc && r >= rc.r1 && r <= rc.r2 && c >= rc.c1 && c <= rc.c2;
+    td.classList.toggle("csel", on);
+    if (on) { n++; const v = parseNum(td.textContent); if (v !== null) { sum += v; nums++; } }
+  });
+  countEl.textContent = baseCount + (n > 1 ? ` · ${n} cells selected` + (nums ? ` · sum ${fmtNum(sum)}` : "") : "");
+}
+function clearSel() { if (cellSel) { cellSel = null; paintSel(); } }
+function selectedText() {
+  if (!cellSel) return "";
+  const rc = normRect(cellSel), lines = [];
+  for (let r = rc.r1; r <= rc.r2; r++) {
+    const cells = [];
+    for (let c = rc.c1; c <= rc.c2; c++) {
+      const td = tableWrap.querySelector(`td[data-vr="${r}"][data-c="${c}"]`);
+      cells.push(td ? td.textContent : "");
+    }
+    lines.push(cells.join("\t"));
+  }
+  return lines.join("\n");
+}
+document.addEventListener("mouseup", () => { dragging = false; });
+document.addEventListener("mousedown", e => { if (!e.target.closest || !e.target.closest("td[data-vr]")) clearSel(); });
+document.addEventListener("keydown", e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "c" && cellSel) {
+    const a = document.activeElement;
+    if (a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.isContentEditable)) return;
+    navigator.clipboard.writeText(selectedText()).then(() => toast("Copied")).catch(() => {});
+  }
+});
+const cellEl = (l, i, c, vi) => {
   const td = el("td", {}, l.rows[i][c] || "");
   if (!unlocked.has(l.rows[i])) {
-    td.addEventListener("click", () => {
-      const s = getSelection();
-      if (!s.isCollapsed) return;
-      const r = document.createRange(); r.selectNodeContents(td); s.removeAllRanges(); s.addRange(r);
+    td.dataset.vr = vi; td.dataset.c = c;
+    td.addEventListener("mousedown", e => {
+      if (e.button !== 0) return;
+      e.preventDefault(); getSelection().removeAllRanges();
+      dragging = true; cellSel = { r1: vi, c1: c, r2: vi, c2: c }; paintSel();
+    });
+    td.addEventListener("mouseenter", () => {
+      if (dragging && cellSel && (cellSel.r2 !== vi || cellSel.c2 !== c)) { cellSel.r2 = vi; cellSel.c2 = c; paintSel(); }
     });
     return td;
   }
@@ -268,13 +309,14 @@ async function quickAddList() {
 }
 function renderRows() {
   const l = curL(); if (!l) return;
+  cellSel = null;
   const body = el("tbody");
   let shown = 0;
   l.rows.forEach((row, i) => {
     if (!matches(query, row)) return;
     shown++;
     const open = unlocked.has(row);
-    body.append(el("tr", {}, l.columns.map((_, c) => cellEl(l, i, c)),
+    body.append(el("tr", {}, l.columns.map((_, c) => cellEl(l, i, c, shown - 1)),
       el("td", { class: "act" },
         el("button", { title: "Copy row", onclick: () => copyRow(row) }, "📋"), " ",
         el("button", { title: open ? "Lock row" : "Unlock to edit", class: open ? "primary" : "",
@@ -283,7 +325,8 @@ function renderRows() {
   });
   tableWrap.replaceChildren(el("table", {},
     el("thead", {}, el("tr", {}, l.columns.map((c, k) => headEl(l, k, c)), el("th"))), body));
-  countEl.textContent = `${shown} of ${l.rows.length} records · tap 🔒 on a row to edit it`;
+  baseCount = `${shown} of ${l.rows.length} records · tap 🔒 on a row to edit it`;
+  countEl.textContent = baseCount;
 }
 async function addRow() {
   let vals = curL().columns.map((_, i) => i === 0 ? query.trim() : "");
@@ -370,7 +413,8 @@ const XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
 function buildXlsx(cols, rows) {
   const all = [cols, ...rows];
   const sheet = all.map((r, i) => `<row r="${i + 1}">` + r.map((v, c) =>
-    `<c r="${colName(c)}${i + 1}" t="inlineStr"><is><t xml:space="preserve">${esc(v)}</t></is></c>`).join("") + "</row>").join("");
+    typeof v === "number" ? `<c r="${colName(c)}${i + 1}"><v>${v}</v></c>`
+      : `<c r="${colName(c)}${i + 1}" t="inlineStr"><is><t xml:space="preserve">${esc(v)}</t></is></c>`).join("") + "</row>").join("");
   return makeZip({
     "[Content_Types].xml": `${XML}<Types xmlns="${CT}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`,
     "_rels/.rels": `${XML}<Relationships xmlns="${PKG}"><Relationship Id="rId1" Type="${REL}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
@@ -630,19 +674,111 @@ function parseNum(v) {
   let s = latin(v).trim().replace(/^[^\d\-.]+|[^\d]+$/g, "").replace(/[,٬\s]/g, "");
   return /^-?\d+(\.\d+)?$/.test(s) ? parseFloat(s) : null;
 }
-function periodOf(dt, mode, ws) {
-  if (mode === "day") return { k: isoDate(dt), label: isoDate(dt) };
-  if (mode === "year") return { k: String(dt.getFullYear()), label: String(dt.getFullYear()) };
-  if (mode === "month") {
-    const k = isoDate(dt).slice(0, 7);
-    return { k, label: `${k} (${dt.toLocaleString("en", { month: "long" })})` };
-  }
-  const diff = (dt.getDay() - ws + 7) % 7;
-  const st = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate() - diff);
-  const en = new Date(st.getFullYear(), st.getMonth(), st.getDate() + 6);
-  return { k: isoDate(st), label: `${isoDate(st)} → ${isoDate(en)}` };
-}
 const fmtNum = n => (Math.round(n * 100) / 100).toLocaleString("en-US", { maximumFractionDigits: 2 });
+function levelDefs(ws) {
+  const rawStart = d => new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() - ws + 7) % 7));
+  const weekStart = d => {
+    const st = rawStart(d), first = new Date(d.getFullYear(), d.getMonth(), 1);
+    return st < first ? first : st;
+  };
+  const weekEnd = d => {
+    const r = rawStart(d), en = new Date(r.getFullYear(), r.getMonth(), r.getDate() + 6);
+    const last = new Date(d.getFullYear(), d.getMonth() + 1, 0);
+    return en > last ? last : en;
+  };
+  const mname = d => d.toLocaleString("en", { month: "long" });
+  return {
+    day: { id: isoDate, label: d => `${isoDate(d)} ${d.toLocaleString("en", { weekday: "short" })}`, short: isoDate, title: "Day" },
+    week: { id: d => isoDate(weekStart(d)),
+      label: d => `${isoDate(weekStart(d))} → ${isoDate(weekEnd(d))}`,
+      short: d => `${isoDate(weekStart(d)).slice(5)}→${isoDate(weekEnd(d)).slice(5)}`, title: "Week total" },
+    month: { id: d => isoDate(d).slice(0, 7), label: d => `${isoDate(d).slice(0, 7)} (${mname(d)})`, short: d => isoDate(d).slice(0, 7), title: "Month total" },
+    year: { id: d => String(d.getFullYear()), label: d => String(d.getFullYear()), short: d => String(d.getFullYear()), title: "Year total" }
+  };
+}
+function buildSummary(rows, di, cols, mode, ws) {
+  const L = levelDefs(ws);
+  const levels = { day: [L.day, L.week, L.month], week: [L.week, L.month], month: [L.month], year: [L.year] }[mode];
+  const days = new Map(); let skipped = 0;
+  for (const r of rows) {
+    const dt = parseDate(r[di]);
+    if (!dt) { skipped++; continue; }
+    const k = isoDate(dt), g = days.get(k) || { dt, count: 0, sums: cols.map(() => 0) };
+    g.count++;
+    cols.forEach((c, j) => { const n = parseNum(r[c]); if (n !== null) g.sums[j] += n; });
+    days.set(k, g);
+  }
+  const out = [], cur = levels.map(() => null);
+  const flush = k => {
+    const c = cur[k]; if (!c) return;
+    out.push({ type: k === 0 ? "item" : "sub", label: k === 0 ? c.label : `${levels[k].title}  ${c.label}`,
+      short: c.short, count: c.count, sums: c.sums, sub: k !== 0 });
+    cur[k] = null;
+  };
+  const total = { type: "total", label: "Grand total", count: 0, sums: cols.map(() => 0) };
+  [...days.entries()].sort((a, b) => a[0] < b[0] ? -1 : 1).forEach(([, day]) => {
+    const ids = levels.map(Lv => Lv.id(day.dt));
+    let hi = -1;
+    levels.forEach((_, k) => { if (cur[k] && cur[k].id !== ids[k]) hi = k; });
+    for (let j = 0; j <= hi; j++) flush(j);
+    levels.forEach((Lv, k) => {
+      if (!cur[k]) cur[k] = { id: ids[k], label: Lv.label(day.dt), short: Lv.short(day.dt), count: 0, sums: cols.map(() => 0) };
+      cur[k].count += day.count; day.sums.forEach((v, j) => { cur[k].sums[j] += v; });
+    });
+    total.count += day.count; day.sums.forEach((v, j) => { total.sums[j] += v; });
+  });
+  levels.forEach((_, k) => flush(k));
+  if (out.length) out.push(total);
+  return { out, skipped };
+}
+const PALETTE = ["#2563eb", "#16a34a", "#f59e0b", "#dc2626", "#8b5cf6", "#0891b2", "#db2777", "#65a30d"];
+function drawChart(cv, labels, series, type) {
+  const dpr = window.devicePixelRatio || 1, W = Math.max(320, cv.parentElement.clientWidth || 700), H = 320;
+  cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + "px"; cv.style.height = H + "px";
+  const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const root = getComputedStyle(document.documentElement), fg = getComputedStyle(document.body).color;
+  g.fillStyle = root.getPropertyValue("--panel").trim() || "#fff"; g.fillRect(0, 0, W, H);
+  g.font = `12px ${getComputedStyle(document.body).fontFamily}`; g.textBaseline = "middle";
+  const all = series.flatMap(s => s.vals);
+  if (!labels.length || !all.length) { g.fillStyle = fg; g.fillText("No data to chart", 12, 20); return; }
+  const pad = { l: 64, r: 14, t: 36, b: 64 }, gridC = root.getPropertyValue("--head").trim() || "#ddd";
+  let max = Math.max(0, ...all), min = Math.min(0, ...all);
+  if (max === min) max = min + 1;
+  const iw = W - pad.l - pad.r, ih = H - pad.t - pad.b, n = labels.length, band = iw / n;
+  const y = v => pad.t + ih * (1 - (v - min) / (max - min));
+  g.lineWidth = 1; g.strokeStyle = gridC; g.fillStyle = fg; g.textAlign = "right";
+  for (let k = 0; k <= 4; k++) {
+    const v = min + (max - min) * k / 4, yy = y(v);
+    g.beginPath(); g.moveTo(pad.l, yy); g.lineTo(W - pad.r, yy); g.stroke(); g.fillText(fmtNum(v), pad.l - 6, yy);
+  }
+  const step = Math.max(1, Math.ceil(n / 24));
+  labels.forEach((t, i) => {
+    if (i % step) return;
+    g.save(); g.translate(pad.l + band * (i + 0.5), H - pad.b + 12); g.rotate(-Math.PI / 4);
+    g.textAlign = "right"; g.fillStyle = fg; g.fillText(t.length > 14 ? t.slice(0, 13) + "…" : t, 0, 0); g.restore();
+  });
+  g.strokeStyle = fg; g.beginPath(); g.moveTo(pad.l, y(0)); g.lineTo(W - pad.r, y(0)); g.stroke();
+  series.forEach((s, si) => {
+    const col = PALETTE[si % PALETTE.length]; g.fillStyle = col; g.strokeStyle = col;
+    if (type === "line") {
+      g.lineWidth = 2; g.beginPath();
+      s.vals.forEach((v, i) => { const x = pad.l + band * (i + 0.5); if (i) g.lineTo(x, y(v)); else g.moveTo(x, y(v)); });
+      g.stroke();
+      s.vals.forEach((v, i) => { g.beginPath(); g.arc(pad.l + band * (i + 0.5), y(v), 3, 0, 7); g.fill(); });
+    } else {
+      const bw = band * 0.8 / series.length;
+      s.vals.forEach((v, i) => {
+        const x = pad.l + band * i + band * 0.1 + bw * si, y0 = y(0), y1 = y(v);
+        g.fillRect(x, Math.min(y0, y1), Math.max(1, bw - 1), Math.abs(y0 - y1));
+      });
+    }
+  });
+  g.textAlign = "left"; let lx = pad.l;
+  series.forEach((s, si) => {
+    g.fillStyle = PALETTE[si % PALETTE.length]; g.fillRect(lx, 10, 12, 12);
+    g.fillStyle = fg; g.fillText(s.name, lx + 17, 16); lx += 17 + g.measureText(s.name).width + 18;
+  });
+}
 function openSummary() {
   const l = curL(); if (!l) return;
   const rows = l.rows.filter(r => matches(query, r));
@@ -652,53 +788,71 @@ function openSummary() {
   });
   let dc = l.columns.findIndex((_, i) => metaOf(l, i).type === "date");
   if (dc < 0) { const best = stats.reduce((b, s, i) => s.d > stats[b].d ? i : b, 0); dc = stats[best].d >= 0.6 ? best : 0; }
-  const phoneLike = /phone|mobile|tel|id|رقم|موبايل|تليفون|هاتف/i, hint = /amount|price|total|qty|quantity|sum|cost|paid|value|مبلغ|سعر|كمية|اجمالي|إجمالي/i;
-  const cands = l.columns.map((c, i) => i).filter(i => i !== dc && stats[i].n >= 0.6 && !phoneLike.test(l.columns[i]));
-  const nc = cands.find(i => hint.test(l.columns[i])) ?? cands[0] ?? -1;
+  const phoneLike = /phone|mobile|tel|id|رقم|موبايل|تليفون|هاتف/i;
+  const pre = new Set(l.columns.map((_, i) => i).filter(i => i !== dc && stats[i].n >= 0.6 && !phoneLike.test(l.columns[i])));
   modal((d, close) => {
-    const colSel = (val, withNone) => el("select", {},
-      withNone ? el("option", { value: "" }, "— none (count only) —") : null,
-      l.columns.map((c, i) => el("option", { value: i, ...(i === val ? { selected: "" } : {}) }, c)));
-    const dateSel = colSel(dc, false), numSel = colSel(nc, true);
-    const modeSel = el("select", {}, [["week", "Week"], ["month", "Month"], ["day", "Day"], ["year", "Year"]]
-      .map(([v, t]) => el("option", { value: v }, t)));
-    const wsSel = el("select", {}, [["6", "Saturday"], ["0", "Sunday"], ["1", "Monday"]]
-      .map(([v, t]) => el("option", { value: v }, t)));
-    const out = el("div", { class: "scroll sum" }), note = el("div", { class: "count" });
-    let data = [];
-    const refresh = () => {
-      const di = +dateSel.value, ni = numSel.value === "" ? -1 : +numSel.value;
-      const groups = new Map(); let skipped = 0;
-      for (const r of rows) {
-        const dt = parseDate(r[di]), n = ni >= 0 ? parseNum(r[ni]) : 0;
-        if (!dt || n === null) { skipped++; continue; }
-        const p = periodOf(dt, modeSel.value, +wsSel.value);
-        const g = groups.get(p.k) || { label: p.label, count: 0, sum: 0 };
-        g.count++; g.sum += n; groups.set(p.k, g);
+    d.style.width = "min(96vw, 60rem)";
+    const opt = (v, t, s) => el("option", { value: v, ...(s ? { selected: "" } : {}) }, t);
+    const dateSel = el("select", {}, l.columns.map((c, i) => opt(i, c, i === dc)));
+    const modeSel = el("select", {}, [["day", "Day (+ week and month totals)"], ["week", "Week (+ month totals)"], ["month", "Month"], ["year", "Year"]].map(([v, t]) => opt(v, t)));
+    const showSel = el("select", {}, [["each", "Each column separately"], ["all", "All columns combined"], ["both", "Both"]].map(([v, t]) => opt(v, t)));
+    const wsSel = el("select", {}, [["1", "Monday"], ["6", "Saturday"], ["0", "Sunday"]].map(([v, t]) => opt(v, t)));
+    const typeSel = el("select", {}, [["bar", "Bars"], ["line", "Lines"]].map(([v, t]) => opt(v, t)));
+    const boxes = l.columns.map((c, i) => {
+      const cb = el("input", { type: "checkbox" }); cb.checked = pre.has(i);
+      cb.addEventListener("change", refresh);
+      return { i, cb, node: el("label", { class: "chip pick" }, cb, " " + c) };
+    });
+    const setAll = v => { boxes.forEach(b => { b.cb.checked = v; }); refresh(); };
+    const out = el("div", { class: "scroll sum" }), cv = el("canvas"), chartBox = el("div", { class: "chartbox" }, cv), note = el("div", { class: "count" });
+    const tabT = el("button", { class: "primary", onclick: () => setView("table") }, "Table");
+    const tabC = el("button", { onclick: () => setView("chart") }, "Chart");
+    let view = "table", data = [];
+    const setView = v => { view = v; tabT.className = v === "table" ? "primary" : ""; tabC.className = v === "chart" ? "primary" : ""; refresh(); };
+    function refresh() {
+      const di = +dateSel.value;
+      boxes.forEach(b => { b.node.style.display = b.i === di ? "none" : ""; });
+      const cols = boxes.filter(b => b.i !== di && b.cb.checked).map(b => b.i);
+      const res = buildSummary(rows, di, cols, modeSel.value, +wsSel.value), show = showSel.value, ms = [];
+      if (cols.length) {
+        if (show !== "all") cols.forEach((c, j) => ms.push({ name: l.columns[c], f: r => r.sums[j] }));
+        if (show !== "each" && !(show === "both" && cols.length === 1)) ms.push({ name: cols.length > 1 ? "Combined" : "Total", f: r => r.sums.reduce((a, b) => a + b, 0) });
       }
-      const list = [...groups.entries()].sort((a, b) => a[0] < b[0] ? -1 : 1).map(x => x[1]);
-      const head = ni >= 0 ? ["Period", "Records", `Total (${l.columns[ni]})`, "Average"] : ["Period", "Records"];
-      const line = g => ni >= 0 ? [g.label, String(g.count), fmtNum(g.sum), fmtNum(g.sum / g.count)] : [g.label, String(g.count)];
-      const all = list.reduce((t, g) => ({ label: "Total", count: t.count + g.count, sum: t.sum + g.sum }), { label: "Total", count: 0, sum: 0 });
-      data = [head, ...list.map(line), ...(list.length ? [line(all)] : [])];
+      const head = ["Period", "Records", ...ms.map(m => m.name)];
+      data = [head, ...res.out.map(r => [r.label, r.count, ...ms.map(m => Math.round(m.f(r) * 100) / 100)])];
       out.replaceChildren(el("table", {},
         el("thead", {}, el("tr", {}, head.map(h => el("th", {}, h)))),
-        el("tbody", {}, data.slice(1).map((r, i) => el("tr", { style: i === data.length - 2 ? "font-weight:700" : "" }, r.map(c => el("td", {}, c)))))));
-      note.textContent = `${rows.length} record(s) from the current search` + (skipped ? ` · ${skipped} skipped (no valid date or number)` : "");
-      wsSel.parentElement.style.display = modeSel.value === "week" ? "block" : "none";
-    };
-    [dateSel, numSel, modeSel, wsSel].forEach(s => s.addEventListener("change", refresh));
+        el("tbody", {}, res.out.map(r => el("tr", { class: "r-" + (r.type === "sub" ? "sub " + (r.label.startsWith("Week") ? "wk" : "mo") : r.type) },
+          el("td", {}, r.label), el("td", {}, String(r.count)), ms.map(m => el("td", {}, fmtNum(m.f(r)))))))));
+      note.textContent = `${rows.length} record(s) from the current search` + (res.skipped ? ` · ${res.skipped} skipped (no valid date)` : "") +
+        (modeSel.value === "month" || modeSel.value === "year" ? "" : " · weeks restart on the 1st of each month");
+      wsSel.parentElement.style.display = modeSel.value === "month" || modeSel.value === "year" ? "none" : "";
+      out.style.display = view === "table" ? "" : "none";
+      chartBox.style.display = view === "chart" ? "block" : "none";
+      typeSel.style.display = view === "chart" ? "" : "none";
+      imgBtn.style.display = view === "chart" ? "" : "none";
+      if (view === "chart") {
+        const items = res.out.filter(r => r.type === "item");
+        const series = ms.length ? ms.map(m => ({ name: m.name, vals: items.map(r => m.f(r)) })) : [{ name: "Records", vals: items.map(r => r.count) }];
+        drawChart(cv, items.map(r => r.short), series, typeSel.value);
+      }
+    }
+    const imgBtn = el("button", { onclick: () => cv.toBlob(b => download(b, `chart-${curList}.png`)) }, "🖼 Save image");
+    [dateSel, modeSel, showSel, wsSel, typeSel].forEach(s => s.addEventListener("change", refresh));
+    const fld = (t, n) => el("div", { class: "field" }, el("span", { class: "lbl" }, t), n);
     d.append(el("h3", {}, `Summary - ${curList}`),
-      el("div", { class: "field" }, el("span", { class: "lbl" }, "Date column"), dateSel),
-      el("div", { class: "field" }, el("span", { class: "lbl" }, "Number column"), numSel),
-      el("div", { class: "field" }, el("span", { class: "lbl" }, "Group by"), modeSel),
-      el("div", { class: "field" }, el("span", { class: "lbl" }, "Week starts on"), wsSel),
-      out, note,
+      el("div", { class: "grid2" }, fld("Date column", dateSel), fld("Group by", modeSel), fld("Show", showSel), fld("Week starts on", wsSel)),
+      el("div", { class: "lbl" }, "Columns to add up  ",
+        el("button", { class: "mini", onclick: () => setAll(true) }, "All"), " ", el("button", { class: "mini", onclick: () => setAll(false) }, "None")),
+      el("div", { class: "chips" }, boxes.map(b => b.node)),
+      el("div", { class: "btns", style: "justify-content:flex-start" }, tabT, tabC, typeSel, imgBtn),
+      out, chartBox, note,
       el("div", { class: "btns" },
         el("button", { onclick: async () => { await navigator.clipboard.writeText(data.map(r => r.join("\t")).join("\n")).catch(() => {}); toast("Summary copied"); } }, "📋 Copy"),
         el("button", { onclick: () => download(buildXlsx(data[0], data.slice(1)), `summary-${curList}.xlsx`) }, "💾 Excel"),
         el("button", { class: "primary", onclick: () => close(null) }, "Close")));
     refresh();
+    setTimeout(refresh, 60);
   });
 }
 

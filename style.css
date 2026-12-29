@@ -74,3 +74,14 @@ td[contenteditable]{cursor:text}
 .chk{display:flex;gap:.4rem;align-items:center;margin:.5rem 0;cursor:pointer;font-size:.9em}
 .chk input{width:auto}
 .sum{max-height:40vh;margin:.6rem 0}
+td[data-vr]{user-select:none;cursor:cell}
+td.csel{background:color-mix(in srgb,var(--accent) 28%,transparent)!important;outline:1px solid var(--accent);outline-offset:-1px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr));gap:0 1rem}
+.pick{display:inline-flex;align-items:center;gap:.3rem;padding:.3em .8em;cursor:pointer}
+.pick input{width:auto}
+.chartbox{margin:.6rem 0;border:1px solid var(--head);border-radius:8px;overflow:hidden}
+.chartbox canvas{display:block}
+.btns select{width:auto}
+tr.r-sub.wk td{font-weight:600;background:var(--head)}
+tr.r-sub.mo td{font-weight:700;background:var(--accent);color:#fff}
+tr.r-year td,tr.r-total td{font-weight:700;border-top:2px solid var(--accent)}
