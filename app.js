@@ -82,10 +82,11 @@ function modal(build) {
 }
 function form(title, fields, okText = "Save", extra = null) {
   return modal((d, close) => {
-    const inputs = fields.map(f => el("input", { value: f.value || "", type: f.type || "text" }));
+    const ctrls = fields.map(fieldControl);
+    const inputs = ctrls.map(c => c.input);
     d.append(el("form", { onsubmit: e => { e.preventDefault(); close(inputs.map(i => i.value.trim())); } },
       el("h3", {}, title),
-      fields.map((f, i) => el("label", {}, f.label, inputs[i])),
+      fields.map((f, i) => el("label", {}, f.label, ctrls[i].node)),
       el("div", { class: "btns" },
         extra ? el("button", { type: "button", onclick: () => { const v = inputs.map(i => i.value.trim()); v.extra = true; close(v); } }, extra) : null,
         el("button", { type: "button", onclick: () => close(null) }, "Cancel"),
@@ -197,9 +198,13 @@ function renderMain() {
     oninput: e => { if (curType) { D.types[curType].name = e.target.value; save(); } }
   });
   const lists = curType ? Object.keys(D.types[curType].lists) : [];
-  listBox = el("div", { class: "chips" }, lists.map(n =>
-    el("button", { class: "chip" + (n === curList ? " sel" : ""), onclick: () => { curList = n; query = ""; renderMain(); } }, n)),
-    el("button", { class: "chip", title: "Add list", onclick: quickAddList }, "＋"));
+  listBox = el("div", { class: "chips" }, lists.map(n => {
+    const c = D.types[curType].lists[n].color, sel = n === curList;
+    const st = c ? (sel ? `background:${c};border-color:${c};color:${contrast(c)}` : `border:2px solid ${c}`) : "";
+    return el("button", { class: "chip" + (sel ? " sel" : ""), style: st, onclick: () => { curList = n; query = ""; renderMain(); } }, n);
+  }),
+    el("button", { class: "chip", title: "Add list", onclick: quickAddList }, "＋"),
+    el("button", { class: "chip", title: "List options: colors, date and dropdown fields", onclick: openListOptions }, "🎨"));
   work = el("div");
   root.replaceChildren(el("div", { class: "app" },
     el("main", {}, nameInput, el("h3", {}, "Lists"), listBox, work), aside));
@@ -214,7 +219,7 @@ function renderWork() {
   work.replaceChildren();
   unlocked = new Set();
   const l = curL(); if (!l) return;
-  const inp = el("input", { type: "search", placeholder: "Search...", value: query,
+  const inp = el("input", { type: "search", placeholder: "Search...", value: query, style: searchStyle(l),
     oninput: e => { query = e.target.value; renderRows(); } });
   tableWrap = el("div", { class: "scroll" });
   countEl = el("div", { class: "count" });
@@ -234,10 +239,17 @@ function editable(node, commit) {
 let unlocked = new Set();
 const cellEl = (l, i, c) => {
   const td = el("td", {}, l.rows[i][c] || "");
-  if (!unlocked.has(l.rows[i])) return td;
+  if (!unlocked.has(l.rows[i])) {
+    td.addEventListener("click", () => {
+      const s = getSelection();
+      if (!s.isCollapsed) return;
+      const r = document.createRange(); r.selectNodeContents(td); s.removeAllRanges(); s.addRange(r);
+    });
+    return td;
+  }
   return editable(td, v => { if ((l.rows[i][c] || "") !== v) { l.rows[i][c] = v; save(); } });
 };
-const headEl = (l, k, name) => el("th", {}, name);
+const headEl = (l, k, name) => el("th", { style: l.color ? `background:${l.color};color:${contrast(l.color)}` : "" }, name);
 async function copyRow(row) {
   const txt = row.map(v => v || "").join("\t");
   try { await navigator.clipboard.writeText(txt); }
@@ -275,7 +287,7 @@ async function addRow() {
   let vals = curL().columns.map((_, i) => i === 0 ? query.trim() : "");
   for (;;) {
     const l = curL();
-    const r = await form("Add record", l.columns.map((c, i) => ({ label: c, value: vals[i] || "" })), "Save", "Edit fields");
+    const r = await form("Add record", l.columns.map((c, i) => fieldSpec(l, i, c, vals[i] || "")), "Save", "Edit fields");
     if (!r) return;
     if (r.extra) { vals = await editColumns([...r]); continue; }
     if (r.some(Boolean)) { l.rows.push([...r]); save(); renderRows(); }
@@ -428,7 +440,7 @@ async function importFile() {
       const l = curL();
       let head = null, body = rows;
       if (header) { head = rows[0].map((h, i) => h || `Column ${i + 1}`); body = rows.slice(1); }
-      if (!l.rows.length && head) l.columns = head;
+      if (!l.rows.length && head) { l.columns = head; l.meta = []; }
       const n = l.columns.length;
       let map;
       if (head) {
@@ -463,6 +475,118 @@ async function exportFile() {
   toast(`Exported ${rows.length} record(s)`);
 }
 
+/* ---------- colors, field types, dropdown lists ---------- */
+function contrast(hex) {
+  const h = (hex || "#000000").replace("#", "");
+  const [r, g, b] = [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16) || 0);
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.62 ? "#111111" : "#ffffff";
+}
+const searchStyle = l => l.searchColor ? `background:${l.searchColor};color:${contrast(l.searchColor)};border-color:${l.searchColor}` : "";
+function today() {
+  const d = new Date(), p = n => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+function metaOf(l, i) {
+  const m = (l.meta || [])[i];
+  if (m) return m;
+  return { type: /date|تاريخ/i.test(l.columns[i]) ? "date" : "text", options: [] };
+}
+function ensureMeta(l, i) {
+  l.meta = l.meta || [];
+  while (l.meta.length <= i) l.meta.push(null);
+  if (!l.meta[i]) l.meta[i] = { type: metaOf(l, i).type, options: [] };
+  return l.meta[i];
+}
+function fieldSpec(l, i, label, value) {
+  const m = metaOf(l, i), f = { label, value, kind: m.type };
+  if (m.type === "list") {
+    f.options = m.options;
+    f.onAdd = t => {
+      const mm = ensureMeta(l, i);
+      if (!mm.options.some(o => nk(o) === nk(t))) { mm.options.push(t); save(); }
+    };
+  }
+  return f;
+}
+function fieldControl(f) {
+  const input = el("input", { value: f.value || "", type: f.type || "text" });
+  if (f.kind === "date") {
+    const b = el("button", { type: "button", class: "mini", onclick: () => { input.value = today(); } }, "📅 Today");
+    return { input, node: el("div", { class: "row" }, input, b) };
+  }
+  if (f.kind === "list") return { input, node: suggest(input, f) };
+  return { input, node: input };
+}
+function suggest(input, f) {
+  const box = el("ul", { class: "suggest" });
+  box.hidden = true;
+  let items = [], hi = -1;
+  const mark = () => [...box.children].forEach((li, i) => li.classList.toggle("hi", i === hi));
+  const pick = it => { input.value = it.t; if (it.add && f.onAdd) f.onAdd(it.t); box.hidden = true; };
+  const show = () => {
+    const q = input.value.trim(), nq = normalize(q);
+    const opts = f.options.filter(o => !q || matches(q, [o]))
+      .sort((a, b) => (normalize(b).startsWith(nq) ? 1 : 0) - (normalize(a).startsWith(nq) ? 1 : 0)).slice(0, 8);
+    items = opts.map(t => ({ t }));
+    if (q && !f.options.some(o => nk(o) === nk(q))) items.push({ t: q, add: true });
+    hi = -1;
+    box.replaceChildren(...items.map(it => el("li", { onmousedown: e => { e.preventDefault(); pick(it); } },
+      it.add ? `＋ Add "${it.t}" to this list` : it.t)));
+    box.hidden = !items.length;
+  };
+  input.addEventListener("input", show);
+  input.addEventListener("focus", show);
+  input.addEventListener("blur", () => setTimeout(() => { box.hidden = true; }, 120));
+  input.addEventListener("keydown", e => {
+    if (box.hidden || !items.length) return;
+    if (e.key === "ArrowDown") { e.preventDefault(); hi = (hi + 1) % items.length; mark(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); hi = (hi - 1 + items.length) % items.length; mark(); }
+    else if (e.key === "Enter" && hi >= 0) { e.preventDefault(); pick(items[hi]); }
+    else if (e.key === "Escape") { e.preventDefault(); box.hidden = true; }
+  });
+  input.setAttribute("autocomplete", "off");
+  return el("div", { class: "sugwrap" }, input, box);
+}
+function colorField(label, val) {
+  const st = { v: val || "" };
+  const inp = el("input", { type: "color", value: st.v || "#2563eb" });
+  const note = el("span", { class: "hint" }, st.v ? "" : "default");
+  inp.addEventListener("input", () => { st.v = inp.value; note.textContent = ""; });
+  const reset = el("button", { type: "button", class: "mini", onclick: () => { st.v = ""; note.textContent = "default"; } }, "Reset");
+  return { st, node: el("label", {}, label, el("div", { class: "row" }, inp, reset, note)) };
+}
+function openListOptions() {
+  const l = curL();
+  if (!l) return toast("Select a list first");
+  modal((d, close) => {
+    const lc = colorField("List color", l.color), sc = colorField("Search bar color", l.searchColor);
+    const rows = l.columns.map((c, i) => {
+      const m = metaOf(l, i);
+      const sel = el("select", {}, [["text", "Text"], ["date", "Date (with Today button)"], ["list", "Dropdown list"]]
+        .map(([v, t]) => el("option", { value: v, ...(v === m.type ? { selected: "" } : {}) }, t)));
+      const ta = el("textarea", { rows: 4, placeholder: "One option per line" });
+      ta.value = (m.options || []).join("\n");
+      const sync = () => { ta.style.display = sel.value === "list" ? "block" : "none"; };
+      sel.addEventListener("change", sync); sync();
+      return { sel, ta, node: el("div", { class: "fld" }, el("b", {}, c), sel, ta) };
+    });
+    d.append(el("h3", {}, `Options - ${curList}`), lc.node, sc.node,
+      el("h3", {}, "Fields in the Add form"),
+      el("div", { class: "fields" }, rows.map(r => r.node)),
+      el("div", { class: "btns" },
+        el("button", { onclick: () => close(null) }, "Cancel"),
+        el("button", { class: "primary", onclick: () => {
+          l.color = lc.st.v; l.searchColor = sc.st.v;
+          l.meta = rows.map(r => {
+            const type = r.sel.value;
+            const options = type === "list" ? [...new Set(r.ta.value.split("\n").map(s => s.trim()).filter(Boolean))] : [];
+            return { type, options };
+          });
+          save(); close(null); renderMain();
+        } }, "Apply")));
+  });
+}
+
 /* ---------- backup / share / merge ---------- */
 async function shareBackup() {
   const data = JSON.stringify({ app: "campaign-manager", version: 1, date: new Date().toISOString(), types: D.types });
@@ -490,6 +614,18 @@ function mergeTypes(src) {
       sl.columns.forEach(c => { if (!L.columns.some(x => nk(x) === nk(c))) L.columns.push(String(c)); });
       L.rows = L.rows.map(r => L.columns.map((_, i) => r[i] || ""));
       const idx = sl.columns.map(c => L.columns.findIndex(x => nk(x) === nk(c)));
+      if (!L.color && sl.color) L.color = sl.color;
+      if (!L.searchColor && sl.searchColor) L.searchColor = sl.searchColor;
+      idx.forEach((d, s) => {
+        const sm = (sl.meta || [])[s];
+        if (d < 0 || !sm) return;
+        L.meta = L.meta || [];
+        while (L.meta.length <= d) L.meta.push(null);
+        if (!L.meta[d]) L.meta[d] = { type: sm.type, options: [...(sm.options || [])] };
+        else if (L.meta[d].type === "list") (sm.options || []).forEach(o => {
+          if (!L.meta[d].options.some(x => nk(x) === nk(o))) L.meta[d].options.push(o);
+        });
+      });
       const byFirst = new Map();
       const index = r => { const k = nk(r[0]); if (!byFirst.has(k)) byFirst.set(k, []); byFirst.get(k).push(r); };
       L.rows.forEach(index);
@@ -580,6 +716,7 @@ async function editColumns(vals) {
   const r = await manage(`Fields - ${curList}`, l.columns.map((c, i) => [i, c]));
   if (r && r.length) {
     l.rows = l.rows.map(row => r.map(([o]) => (o !== null && row[o]) || ""));
+    l.meta = r.map(([o]) => (o !== null && (l.meta || [])[o]) || null);
     l.columns = r.map(x => x[1]);
     if (vals) vals = r.map(([o]) => (o !== null && vals[o]) || "");
     save(); renderMain();
