@@ -5,15 +5,26 @@ const TITLES = new Set(["dr","doctor","mr","mrs","ms","miss","prof","professor",
   "دكتور","دكتوره","دكتورة","د","مهندس","مهندسه","مهندسة","استاذ","استاذه","استاذة","بروفيسور","حاج","الحاج"]);
 const FONTS = ["system-ui","Segoe UI","Arial","Tahoma","Verdana","Georgia","Times New Roman","Courier New"];
 
+const DEFAULT_TYPES = ["Email", "SMS", "Social Media", "Calls"];
 const defaults = () => ({
   auth: null,
   settings: { theme: "light", accent: "#2563eb", font: "system-ui", size: 16 },
-  types: Object.fromEntries(["Email", "SMS", "Social Media", "Calls"].map(n => [n, { name: "", lists: {} }]))
+  types: {}
 });
+function migrate(d) {
+  if (!d.migrated_v2) {
+    DEFAULT_TYPES.forEach(n => {
+      const t = d.types && d.types[n];
+      if (t && !t.name && !Object.keys(t.lists || {}).length && !(t.noteItems || []).length && !(t.notes || "").trim()) delete d.types[n];
+    });
+    d.migrated_v2 = true;
+  }
+  return d;
+}
 function load() {
   try {
     const d = JSON.parse(localStorage.getItem(KEY));
-    if (d) { const b = defaults(); return { ...b, ...d, settings: { ...b.settings, ...d.settings } }; }
+    if (d) { const b = defaults(); return migrate({ ...b, ...d, settings: { ...b.settings, ...d.settings } }); }
   } catch {}
   return defaults();
 }
@@ -70,14 +81,39 @@ function matches(q, row) {
 }
 
 /* ---------- dialogs ---------- */
+function makeGrip(d, close) {
+  const g = el("div", { class: "dgrip", title: "Drag to move" }, el("span", {}, "⠿ move"),
+    el("button", { class: "mini", type: "button", title: "Close", onclick: () => close(null) }, "✕"));
+  g.addEventListener("pointerdown", e => {
+    if (e.target.closest("button")) return;
+    const r = d.getBoundingClientRect(), sx = e.clientX, sy = e.clientY;
+    d.style.position = "fixed"; d.style.inset = "auto"; d.style.margin = "0";
+    d.style.left = r.left + "px"; d.style.top = r.top + "px";
+    g.setPointerCapture(e.pointerId);
+    const move = ev => {
+      d.style.left = Math.max(-r.width + 80, Math.min(innerWidth - 80, r.left + ev.clientX - sx)) + "px";
+      d.style.top = Math.max(0, Math.min(innerHeight - 40, r.top + ev.clientY - sy)) + "px";
+    };
+    const up = () => { g.removeEventListener("pointermove", move); g.removeEventListener("pointerup", up); };
+    g.addEventListener("pointermove", move); g.addEventListener("pointerup", up);
+  });
+  return g;
+}
 function modal(build) {
   return new Promise(res => {
-    const d = el("dialog");
+    const d = el("dialog", { class: "free" });
     const close = v => { d.close(); d.remove(); res(v); };
     build(d, close);
+    d.prepend(makeGrip(d, close));
     d.addEventListener("cancel", () => close(null));
     document.body.append(d);
-    d.showModal();
+    if (d.dataset.modeless) {
+      d.show();
+      const r = d.getBoundingClientRect();
+      d.style.position = "fixed"; d.style.inset = "auto"; d.style.margin = "0";
+      d.style.left = Math.max(8, (innerWidth - r.width) / 2 + Math.random() * 30) + "px";
+      d.style.top = Math.max(8, (innerHeight - r.height) / 2 - 20 + Math.random() * 30) + "px";
+    } else d.showModal();
   });
 }
 function form(title, fields, okText = "Save", extra = null) {
@@ -146,6 +182,8 @@ function applySettings() {
   r.style.setProperty("--accent", s.accent);
   r.style.setProperty("--font", `"${s.font}", system-ui, sans-serif`);
   r.style.setProperty("--fs", s.size + "px");
+  r.style.setProperty("--btn", (s.btnScale || 100) / 100);
+  r.style.setProperty("--lst", (s.lstScale || 100) / 100);
 }
 
 /* ---------- login ---------- */
@@ -171,6 +209,7 @@ function renderLogin() {
   };
   root.append(el("form", { class: "login", onsubmit: go },
     el("div", { class: "name" }, "Campaign Manager"),
+    (D.settings.userName || "").trim() ? el("div", { class: "count" }, "Welcome, " + D.settings.userName.trim()) : null,
     el("div", {}, create ? "Create a password" : "Enter password"), p1, p2, err,
     el("button", { class: "primary" }, create ? "Create" : "Log in")));
   p1.focus();
@@ -184,18 +223,27 @@ function renderMain() {
   applySettings();
   if (!D.types[curType]) { curType = Object.keys(D.types)[0] || null; curList = null; }
   const zoom = k => { D.settings.size = Math.max(10, Math.min(32, D.settings.size + k)); save(); applySettings(); };
-  const typeList = el("ul", {}, Object.keys(D.types).map(n =>
-    el("li", { class: n === curType ? "sel" : "", onclick: () => { curType = n; curList = null; query = ""; renderMain(); } }, n)));
+  const typeList = el("ul", {}, Object.keys(D.types).length
+    ? Object.keys(D.types).map(n =>
+      el("li", { class: n === curType ? "sel" : "", onclick: () => { curType = n; curList = null; query = ""; renderMain(); } }, n))
+    : [el("li", { style: "opacity:.6;cursor:default" }, "No campaign types yet")]);
+  const uname = (D.settings.userName || "").trim();
   const aside = el("aside", {},
-    el("div", { class: "tools" },
-      el("button", { title: "Settings", onclick: openSettings }, "⚙"),
+    uname ? el("div", { class: "hello", title: "User name" }, "👤 " + uname) : null,
+    el("div", { class: "tools big" },
+      el("button", { title: "Settings", onclick: () => openSettings() }, "⚙"),
       (notesBtnEl = el("button", { class: "notesbtn", title: "Notes", onclick: () => openNotes(true) }, "📝")),
       el("button", { title: "Zoom in", onclick: () => zoom(1) }, "+"),
       el("button", { title: "Zoom out", onclick: () => zoom(-1) }, "−")),
     el("div", { class: "tools wide" },
       el("button", { title: "Save a backup and share it", onclick: shareBackup }, "💾 Save / Share"),
       el("button", { title: "Open a backup and merge it", onclick: openBackup }, "📂 Open")),
-    el("h3", {}, "Campaign type"), typeList);
+    el("div", { class: "tools wide" },
+      el("button", { title: "Copy text from anywhere on the screen (Ctrl+Shift+X)", onclick: () => startExtractor() }, "🔍 Extract text")),
+    el("h3", {}, "Campaign type"), typeList,
+    el("div", { class: "tools" },
+      el("button", { title: "Add a campaign type", onclick: quickAddType }, "＋"),
+      el("button", { title: "Delete this campaign type", onclick: quickDelType }, "−")));
   const nameVal = curType ? (D.types[curType].name || curType) : "";
   const fit = n => `width:${Math.max(14, n + 2)}ch`;
   nameInput = el("input", {
@@ -216,7 +264,9 @@ function renderMain() {
     el("button", { class: "chip", title: "List options: colors, date and dropdown fields", onclick: openListOptions }, "🎨"));
   work = el("div");
   root.replaceChildren(el("div", { class: "app" },
-    el("main", {}, el("div", { class: "namebar" }, nameInput), el("h3", {}, "Lists"), listBox, work), aside));
+    el("main", {}, ...(curType
+      ? [el("div", { class: "namebar" }, nameInput), el("h3", {}, "Lists"), listBox, work]
+      : [el("div", { class: "count", style: "margin:3rem auto;text-align:center" }, "No campaign types yet. Press ＋ under Campaign type on the side to add one.")])), aside));
   renderWork();
   refreshFloat();
   if (pendingMsg) { toast(pendingMsg); pendingMsg = ""; }
@@ -832,7 +882,7 @@ function openSummary() {
   const phoneLike = /phone|mobile|tel|id|رقم|موبايل|تليفون|هاتف/i;
   const pre = new Set(l.columns.map((_, i) => i).filter(i => i !== dc && stats[i].n >= 0.6 && !phoneLike.test(l.columns[i])));
   modal((d, close) => {
-    d.style.width = "min(96vw, 60rem)";
+    d.style.width = "min(96vw, 60rem)"; d.dataset.modeless = "1"; d.classList.add("resizable");
     const opt = (v, t, s) => el("option", { value: v, ...(s ? { selected: "" } : {}) }, t);
     const dateSel = el("select", {}, l.columns.map((c, i) => opt(i, c, i === dc)));
     const modeSel = el("select", {}, [["day", "Day (+ week and month totals)"], ["week", "Week (+ month totals)"], ["month", "Month"], ["year", "Year"]].map(([v, t]) => opt(v, t)));
@@ -948,7 +998,7 @@ async function sendToNote() {
   }
   const text = (pick.head ? l.columns.slice(rc.c1, rc.c2 + 1).join("\t") + "\n" : "") + body;
   const n = items[idx];
-  n.text = (n.text.trim() ? n.text.replace(/\s+$/, "") + "\n\n" : "") + text;
+  n.text = (n.text.trim() ? n.text.replace(/\s+$/, "") + "\n" : "") + text;
   save(); noteBadge(notesBtnEl);
   if (notesApi) notesApi.select(idx);
   toast(`Sent to "${n.title}"`);
@@ -1050,7 +1100,7 @@ function openNotes(toggle) {
     return;
   }
   modal((d, close) => {
-    d.style.width = "min(96vw, 46rem)";
+    d.style.width = "min(96vw, 46rem)"; d.dataset.modeless = "1";
     d.addEventListener("close", () => { notesApi = null; });
     d.append(el("h3", {}, `Notes - ${D.types[curType].name || curType}`), notesPanel(),
       el("div", { class: "btns" }, el("button", { class: "primary", onclick: () => close(null) }, "Close")));
@@ -1265,7 +1315,7 @@ async function gmailSend(to, name, data) {
 function openGmailSettings() {
   const g = D.settings.g = D.settings.g || {};
   modal((d, close) => {
-    d.style.width = "min(96vw, 42rem)"; d.style.overflow = "auto"; d.style.maxHeight = "92vh";
+    d.style.width = "min(96vw, 42rem)"; d.dataset.modeless = "1"; d.classList.add("resizable");
     const cid = el("input", { value: g.clientId || "", placeholder: "xxxxxxxx.apps.googleusercontent.com" });
     const org = el("input", { value: location.origin, readonly: "" });
     const persist = () => { g.clientId = cid.value.trim(); save(); };
@@ -1346,7 +1396,7 @@ function shareBackup() {
 function openCloudSettings() {
   const c = msCfg();
   modal((d, close) => {
-    d.style.width = "min(96vw, 40rem)"; d.style.overflow = "auto"; d.style.maxHeight = "92vh";
+    d.style.width = "min(96vw, 40rem)"; d.dataset.modeless = "1"; d.classList.add("resizable");
     const cid = el("input", { value: c.clientId || "", placeholder: "Application (client) ID" });
     const acc = el("select", {}, [["personal", "Personal account (outlook.com, hotmail.com, live.com)"], ["work", "Work or school account"]]
       .map(([v, t]) => el("option", { value: v, ...((c.account || "personal") === v ? { selected: "" } : {}) }, t)));
@@ -1359,7 +1409,7 @@ function openCloudSettings() {
     const field = (t, n) => el("div", { class: "field" }, el("span", { class: "lbl" }, t), n);
     const persist = () => { c.clientId = cid.value.trim(); c.account = acc.value; c.useMail = mail.checked; c.email = to.value.trim(); c.mailProvider = prov.value; save(); };
     d.append(el("h3", {}, "Cloud and email"),
-      el("a", { href: "guide.html#ms-register", target: "_blank" }, "📖 Open the full step-by-step guide"),
+      el("a", { href: "guide.html#onedrive", target: "_blank" }, "📖 Open the full step-by-step guide"),
       el("ol", { class: "steps" },
         el("li", {}, "Open entra.microsoft.com, then App registrations, then New registration."),
         el("li", {}, "Pick the account type that matches yours (personal accounts are included in the multi-tenant option)."),
@@ -1398,6 +1448,7 @@ function mergeTypes(src) {
   const st = { types: 0, lists: 0, rows: 0, filled: 0 };
   for (const [tn, t] of Object.entries(src)) {
     if (!t || typeof t !== "object") continue;
+    if (!D.types[tn] && DEFAULT_TYPES.includes(tn) && !t.name && !Object.keys(t.lists || {}).length && !(t.noteItems || []).length && !(t.notes || "").trim()) continue;
     if (!D.types[tn]) { D.types[tn] = { name: t.name || "", lists: {} }; st.types++; }
     const lt = D.types[tn];
     if (!lt.name && t.name) lt.name = t.name;
@@ -1468,44 +1519,230 @@ function openBackup() {
 }
 
 /* ---------- settings ---------- */
-function openSettings() {
+function openSettings(start) {
   const s = D.settings;
   modal((d, close) => {
-    d.style.overflow = "auto"; d.style.maxHeight = "92vh";
-    const theme = el("select", {}, ["light", "dark", "blue"].map(t => el("option", { value: t, ...(t === s.theme ? { selected: "" } : {}) }, t[0].toUpperCase() + t.slice(1))));
-    const accent = el("input", { type: "color", value: s.accent });
-    const font = el("select", {}, FONTS.map(f => el("option", { value: f, ...(f === s.font ? { selected: "" } : {}) }, f)));
-    const size = el("input", { type: "number", min: 10, max: 32, value: s.size });
-    const fl = el("input", { type: "checkbox" });
-    fl.checked = s.floatNotes !== false;
-    const ddo = el("input", { type: "checkbox" }); ddo.checked = s.ddOpenOnClick === true;
-    const dde = el("input", { type: "checkbox" }); dde.checked = s.ddShowEditor === true;
-    const go = fn => () => { close(null); fn(); };
-    d.append(el("h3", {}, "Settings"),
-      el("label", {}, "Theme", theme), el("label", {}, "Accent color", accent),
-      el("label", {}, "Font", font), el("label", {}, "Font size", size),
-      el("label", { class: "chk" }, fl, " Floating notes window (movable)"),
-      el("h3", {}, "Dropdown lists"),
-      el("label", { class: "chk" }, ddo, " Show all names when I click the field (off = closed until I type)"),
-      el("label", { class: "chk" }, dde, " Always show the names box inside Add"),
-      el("div", { class: "btns", style: "justify-content:flex-start" },
-        el("button", { onclick: go(editTypes) }, "Edit campaign types"),
-        el("button", { onclick: go(editLists) }, "Edit lists"),
-        el("button", { onclick: go(editColumns) }, "Edit columns"),
-        el("button", { onclick: () => window.open("guide.html", "_blank") }, "Help and guides"),
-        el("button", { onclick: go(openCloudSettings) }, "Cloud and email"),
-        el("button", { onclick: go(openNotes) }, "Notes"),
-        el("button", { onclick: go(changePw) }, "Change password"),
-        el("button", { onclick: go(renderLogin) }, "Lock")),
-      el("div", { class: "btns" },
-        el("button", { onclick: () => close(null) }, "Cancel"),
-        el("button", { class: "primary", onclick: () => {
-          Object.assign(s, { theme: theme.value, accent: accent.value, font: font.value, floatNotes: fl.checked, ddOpenOnClick: ddo.checked, ddShowEditor: dde.checked,
-            size: Math.max(10, Math.min(32, +size.value || 16)) });
-          save(); close(null); renderMain();
-        } }, "Apply")));
+    d.dataset.modeless = "1"; d.classList.add("resizable");
+    d.style.width = "min(96vw, 46rem)"; d.style.height = "min(78vh, 32rem)";
+    const upd = patch => { Object.assign(s, patch); save(); applySettings(); };
+    const row = (label, node) => el("div", { class: "field" }, el("span", { class: "lbl" }, label), node);
+    const btn = (t, fn) => el("button", { class: "bigopt", onclick: fn }, t);
+    const pick = (opts, val, fn) => {
+      const sel = el("select", {}, opts.map(([v, t]) => el("option", { value: v, ...(v === val ? { selected: "" } : {}) }, t)));
+      sel.addEventListener("change", () => fn(sel.value)); return sel;
+    };
+    const chk = (on, text, fn) => {
+      const c = el("input", { type: "checkbox" }); c.checked = on;
+      c.addEventListener("change", () => fn(c.checked)); return el("label", { class: "chk" }, c, " " + text);
+    };
+    const slider = (val, fn) => {
+      const out = el("span", { class: "hint" }, val + "%");
+      const r = el("input", { type: "range", min: 60, max: 200, step: 5, value: val });
+      r.addEventListener("input", () => { out.textContent = r.value + "%"; fn(+r.value); });
+      return el("div", { class: "row" }, r, out);
+    };
+    const panes = {
+      theme: () => {
+        const c = el("input", { type: "color", value: s.accent });
+        c.addEventListener("input", () => upd({ accent: c.value }));
+        return [el("h3", {}, "Theme"),
+          row("Theme", pick([["light", "Light"], ["dark", "Dark"], ["blue", "Blue"]], s.theme, v => upd({ theme: v }))),
+          row("Accent color", c)];
+      },
+      font: () => {
+        const n = el("input", { type: "number", min: 10, max: 32, value: s.size });
+        n.addEventListener("change", () => upd({ size: Math.max(10, Math.min(32, +n.value || 16)) }));
+        return [el("h3", {}, "Font and zoom"), row("Font", pick(FONTS.map(f => [f, f]), s.font, v => upd({ font: v }))),
+          row("Font size", n), el("div", { class: "count" }, "You can also use + and − on the side bar.")];
+      },
+      size: () => [el("h3", {}, "Button and list size"),
+        row("Buttons", slider(s.btnScale || 100, v => upd({ btnScale: v }))),
+        row("Lists (campaign types, lists, dropdown names)", slider(s.lstScale || 100, v => upd({ lstScale: v }))),
+        el("button", { onclick: () => { upd({ btnScale: 100, lstScale: 100 }); show("size"); } }, "Reset to 100%")],
+      user: () => {
+        const inp = el("input", { value: s.userName || "", placeholder: "Your name (optional)" });
+        return [el("h3", {}, "User name"), row("Name", inp),
+          el("div", { class: "count" }, s.userName ? `Saved name: ${s.userName}. It stays until you remove it.` : "No name saved"),
+          el("div", { class: "btns", style: "justify-content:flex-start" },
+            el("button", { class: "primary", onclick: () => {
+              const v = inp.value.trim();
+              if (!v) return toast("Type a name first, or use Remove name");
+              upd({ userName: v }); renderMain(); show("user"); toast("Name saved");
+            } }, "Save"),
+            el("button", { onclick: async () => {
+              if (!s.userName) return;
+              if (await confirmBox(`Remove the saved name "${s.userName}"?`)) { upd({ userName: "" }); renderMain(); show("user"); }
+            } }, "Remove name"))];
+      },
+      types: () => [el("h3", {}, "Types, lists and columns"),
+        el("div", { class: "count" }, "Rename, reorder, add or delete."),
+        btn("Edit campaign types", () => editTypes()),
+        btn("Edit lists (of the selected campaign type)", () => editLists()),
+        btn("Edit columns (of the selected list)", () => editColumns())],
+      dropdown: () => [el("h3", {}, "Dropdown lists"),
+        chk(s.ddOpenOnClick === true, "Show all names when I click the field (off = closed until I type)", v => upd({ ddOpenOnClick: v })),
+        chk(s.ddShowEditor === true, "Always show the names box inside Add", v => upd({ ddShowEditor: v }))],
+      notes: () => [el("h3", {}, "Notes"),
+        chk(s.floatNotes !== false, "Floating notes window (movable)", v => { upd({ floatNotes: v }); refreshFloat(); }),
+        btn("Open notes", () => openNotes(false))],
+      security: () => [el("h3", {}, "Password and lock"),
+        btn("Change password", () => changePw()),
+        btn("Lock now", () => { close(null); renderLogin(); })]
+    };
+    const nav = [["theme", "🎨 Theme"], ["font", "🔤 Font and zoom"], ["size", "↔ Button and list size"], ["user", "👤 User name"],
+      ["types", "🗂 Types, lists and columns"], ["dropdown", "▾ Dropdown lists"], ["notes", "📝 Notes"], ["security", "🔒 Password and lock"]];
+    const pane = el("div", { class: "spane" });
+    const navEl = el("div", { class: "snav" }, nav.map(([k, t]) => el("button", { "data-k": k, onclick: () => show(k) }, t)),
+      el("button", { onclick: () => window.open("guide.html", "_blank") }, "📖 Help and guides"),
+      el("button", { onclick: () => openCloudSettings() }, "☁ Cloud and email"));
+    const show = k => {
+      pane.replaceChildren(...panes[k]());
+      navEl.querySelectorAll("button[data-k]").forEach(b => b.classList.toggle("on", b.dataset.k === k));
+    };
+    d.append(el("h3", {}, "Settings"), el("div", { class: "sgrid" }, pane, navEl));
+    show(start && panes[start] ? start : "theme");
   });
 }
+
+/* ---------- campaign types: quick add / delete ---------- */
+async function quickAddType() {
+  const r = await form("New campaign type", [{ label: "Name" }], "Create");
+  if (!r || !r[0]) return;
+  if (D.types[r[0]]) return toast("That name already exists");
+  D.types[r[0]] = { name: "", lists: {} };
+  curType = r[0]; curList = null; query = ""; save(); renderMain();
+}
+async function quickDelType() {
+  if (!curType) return toast("Nothing to delete");
+  const n = Object.keys(D.types[curType].lists).length;
+  if (await confirmBox(`Delete the campaign type "${curType}" with its ${n} list(s), records and notes? This cannot be undone.`)) {
+    delete D.types[curType]; curType = null; curList = null; save(); renderMain();
+  }
+}
+
+/* ---------- text extractor ---------- */
+function extractIn(r) {
+  const items = [];
+  const inside = b => { const cx = b.left + b.width / 2, cy = b.top + b.height / 2; return cx >= r.x1 && cx <= r.x2 && cy >= r.y1 && cy <= r.y2; };
+  const shown = (p, b) => {
+    const cs = getComputedStyle(p);
+    if (cs.visibility === "hidden" || cs.display === "none") return false;
+    const st = document.elementsFromPoint(b.left + b.width / 2, b.top + b.height / 2).filter(e => !e.closest(".extov"));
+    const top = st[0];
+    return !!top && (top === p || p.contains(top) || top.contains(p));
+  };
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+    acceptNode: n => {
+      const p = n.parentElement;
+      if (!p || !n.nodeValue.trim() || /^(SCRIPT|STYLE|NOSCRIPT|TEXTAREA|OPTION|OPTGROUP)$/.test(p.tagName) || p.closest(".extov, .toast")) return NodeFilter.FILTER_REJECT;
+      return NodeFilter.FILTER_ACCEPT;
+    }
+  });
+  const range = document.createRange();
+  for (let n; (n = walker.nextNode());) {
+    const p = n.parentElement;
+    range.selectNodeContents(n);
+    const bb = range.getBoundingClientRect();
+    if (!bb.width || bb.right < r.x1 || bb.left > r.x2 || bb.bottom < r.y1 || bb.top > r.y2) continue;
+    const rects = [...range.getClientRects()].filter(b => b.width);
+    const full = bb.left >= r.x1 && bb.right <= r.x2 && bb.top >= r.y1 && bb.bottom <= r.y2;
+    if (rects.length === 1 && full) {
+      if (shown(p, bb)) items.push({ x: bb.left, y: bb.top, w: bb.width, h: bb.height, t: n.nodeValue.replace(/\s+/g, " ").trim() });
+      continue;
+    }
+    const re = /\S+/g, txt = n.nodeValue; let m;
+    while ((m = re.exec(txt))) {
+      range.setStart(n, m.index); range.setEnd(n, m.index + m[0].length);
+      const b = range.getBoundingClientRect();
+      if (b.width && inside(b) && shown(p, b)) items.push({ x: b.left, y: b.top, w: b.width, h: b.height, t: m[0] });
+    }
+  }
+  document.querySelectorAll("input, textarea, select").forEach(e => {
+    if (e.closest(".extov") || /^(checkbox|radio|color|file|button|submit|hidden|password|range)$/.test(e.type)) return;
+    const b = e.getBoundingClientRect();
+    if (!b.width || !inside(b) || !shown(e, b)) return;
+    const v = e.tagName === "SELECT" ? (e.selectedOptions[0] ? e.selectedOptions[0].textContent : "") : e.value;
+    if (v && v.trim()) items.push({ x: b.left, y: b.top, w: b.width, h: b.height, t: v.trim() });
+  });
+  items.sort((a, b) => a.y - b.y || a.x - b.x);
+  const lines = [];
+  for (const it of items) {
+    const cy = it.y + it.h / 2, line = lines.find(l => Math.abs(l.cy - cy) < Math.max(l.h, it.h) * 0.6);
+    if (line) { line.items.push(it); line.h = Math.max(line.h, it.h); } else lines.push({ cy, h: it.h, items: [it] });
+  }
+  lines.sort((a, b) => a.cy - b.cy);
+  return lines.map(l => {
+    l.items.sort((a, b) => a.x - b.x);
+    return l.items.map((it, i) => (i ? (it.x - (l.items[i - 1].x + l.items[i - 1].w) > 20 ? "\t" : " ") : "") + it.t).join("");
+  }).join("\n");
+}
+function startExtractor() {
+  closeMenu();
+  const d = el("div", { class: "extov" });
+  const box = el("div", { class: "extbox" });
+  d.append(el("div", { class: "exthint" }, "Drag a box over any text. Esc to cancel."), box);
+  let sx = 0, sy = 0, drag = false;
+  const rectOf = e => ({ x1: Math.min(sx, e.clientX), y1: Math.min(sy, e.clientY), x2: Math.max(sx, e.clientX), y2: Math.max(sy, e.clientY) });
+  const paint = r => Object.assign(box.style, { display: "block", left: r.x1 + "px", top: r.y1 + "px", width: r.x2 - r.x1 + "px", height: r.y2 - r.y1 + "px" });
+  const onKey = e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(null); } };
+  const finish = r => {
+    document.removeEventListener("keydown", onKey, true);
+    d.remove();
+    if (r) showExtracted(extractIn(r));
+  };
+  d.addEventListener("pointerdown", e => { drag = true; sx = e.clientX; sy = e.clientY; d.setPointerCapture(e.pointerId); paint(rectOf(e)); });
+  d.addEventListener("pointermove", e => { if (drag) paint(rectOf(e)); });
+  d.addEventListener("pointerup", e => {
+    if (!drag) return;
+    drag = false;
+    const r = rectOf(e);
+    finish(r.x2 - r.x1 > 4 && r.y2 - r.y1 > 4 ? r : null);
+  });
+  document.addEventListener("keydown", onKey, true);
+  let host = document.body;
+  try { host = [...document.querySelectorAll("dialog[open]")].filter(x => x.matches(":modal")).pop() || document.body; } catch {}
+  host.append(d);
+}
+document.addEventListener("keydown", e => {
+  if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "x") { e.preventDefault(); if (!document.querySelector(".extov") && root.children.length && !document.querySelector(".login")) startExtractor(); }
+});
+function showExtracted(text) {
+  if (!text.trim()) return toast("No text found in that area");
+  navigator.clipboard.writeText(text).catch(() => {});
+  modal((d, close) => {
+    d.dataset.modeless = "1"; d.style.width = "min(94vw, 32rem)";
+    const ta = el("textarea", { rows: 10 }); ta.value = text;
+    d.append(el("h3", {}, "Extracted text"), el("div", { class: "count" }, "Copied to the clipboard"), ta,
+      el("div", { class: "btns" },
+        el("button", { onclick: () => navigator.clipboard.writeText(ta.value).then(() => toast("Copied")) }, "📋 Copy"),
+        el("button", { onclick: () => appendToNote(ta.value) }, "📝 Send to note"),
+        el("button", { class: "primary", onclick: () => close(null) }, "Close")));
+  });
+}
+async function appendToNote(text) {
+  if (!curType) return toast("Add a campaign type first");
+  const items = notesOf(D.types[curType]);
+  const idx = await modal((d, close) => d.append(el("h3", {}, "Send to note"),
+    el("ul", { class: "mlist" }, items.length
+      ? items.map((n, i) => el("li", { onclick: () => close(i) }, n.title))
+      : [el("li", { style: "opacity:.6;cursor:default" }, "No notes yet")]),
+    el("div", { class: "btns" },
+      el("button", { onclick: () => close(null) }, "Cancel"),
+      el("button", { class: "primary", onclick: () => close("new") }, "＋ New note"))));
+  if (idx === null || idx === undefined) return;
+  let i = idx;
+  if (i === "new") {
+    const r = await form("New note", [{ label: "Title", value: `Note ${items.length + 1}` }]);
+    if (!r || !r[0]) return;
+    items.push({ title: r[0], text: "", at: Date.now() }); i = items.length - 1;
+  }
+  const n = items[i];
+  n.text = (n.text.trim() ? n.text.replace(/\s+$/, "") + "\n" : "") + text;
+  save(); noteBadge(notesBtnEl);
+  if (notesApi) notesApi.select(i);
+  toast(`Sent to "${n.title}"`);
+}
+
 async function editTypes() {
   const r = await manage("Campaign types", Object.keys(D.types).map(n => [n, n]));
   if (r && r.length) {
