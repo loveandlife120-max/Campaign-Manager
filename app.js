@@ -176,7 +176,7 @@ function renderLogin() {
 }
 
 /* ---------- main ---------- */
-let work, listBox, nameInput;
+let work, listBox, nameInput, notesBtnEl = null;
 const curL = () => curType && curList && D.types[curType].lists[curList];
 
 function renderMain() {
@@ -188,6 +188,7 @@ function renderMain() {
   const aside = el("aside", {},
     el("div", { class: "tools" },
       el("button", { title: "Settings", onclick: openSettings }, "⚙"),
+      (notesBtnEl = el("button", { class: "notesbtn", title: "Notes", onclick: () => openNotes() }, "📝")),
       el("button", { title: "Zoom in", onclick: () => zoom(1) }, "+"),
       el("button", { title: "Zoom out", onclick: () => zoom(-1) }, "−")),
     el("div", { class: "tools wide" },
@@ -203,10 +204,7 @@ function renderMain() {
       e.target.style.width = fit(e.target.value.length).slice(6);
     }
   });
-  const notesBtn = el("button", {
-    class: "notesbtn" + (curType && (D.types[curType].notes || "").trim() ? " has" : ""),
-    title: "Notes", onclick: () => openNotes(notesBtn)
-  }, "📝");
+  noteBadge(notesBtnEl);
   const lists = curType ? Object.keys(D.types[curType].lists) : [];
   listBox = el("div", { class: "chips" }, lists.map(n => {
     const c = D.types[curType].lists[n].color, sel = n === curList;
@@ -217,7 +215,7 @@ function renderMain() {
     el("button", { class: "chip", title: "List options: colors, date and dropdown fields", onclick: openListOptions }, "🎨"));
   work = el("div");
   root.replaceChildren(el("div", { class: "app" },
-    el("main", {}, el("div", { class: "namebar" }, notesBtn, nameInput), el("h3", {}, "Lists"), listBox, work), aside));
+    el("main", {}, el("div", { class: "namebar" }, nameInput), el("h3", {}, "Lists"), listBox, work), aside));
   renderWork();
 }
 
@@ -866,20 +864,61 @@ function openSummary() {
 }
 
 /* ---------- notes ---------- */
-function openNotes(btn) {
+function notesOf(t) {
+  if (!Array.isArray(t.noteItems)) {
+    t.noteItems = (t.notes || "").trim() ? [{ text: t.notes, at: Date.now() }] : [];
+    delete t.notes;
+  }
+  t.noteItems.forEach((n, i) => { if (!n.title) n.title = `Note ${i + 1}`; });
+  return t.noteItems;
+}
+function noteBadge(btn) {
+  if (!btn) return;
+  const n = curType ? notesOf(D.types[curType]).length : 0;
+  btn.dataset.n = n ? String(n) : "";
+  btn.classList.toggle("has", n > 0);
+}
+function openNotes() {
   if (!curType) return;
-  const t = D.types[curType];
+  const t = D.types[curType], items = notesOf(t);
+  let cur = items.length ? 0 : -1;
   modal((d, close) => {
-    d.style.width = "min(94vw, 36rem)";
-    const ta = el("textarea", { rows: 12, placeholder: "Write your notes here. They save automatically." });
-    ta.value = t.notes || "";
-    ta.addEventListener("input", () => {
-      t.notes = ta.value; save();
-      btn.classList.toggle("has", !!ta.value.trim());
-    });
-    d.append(el("h3", {}, `Notes - ${t.name || curType}`), ta,
+    d.style.width = "min(96vw, 46rem)";
+    const ul = el("ul", { class: "nlist" });
+    const ta = el("textarea", { rows: 14 });
+    ta.addEventListener("input", () => { if (cur >= 0) { items[cur].text = ta.value; save(); } });
+    const sync = () => {
+      ul.replaceChildren(...(items.length
+        ? items.map((n, i) => el("li", { class: i === cur ? "sel" : "", onclick: () => { cur = i; sync(); } }, n.title))
+        : [el("li", { style: "opacity:.6;cursor:default" }, "No notes yet")]));
+      ta.disabled = cur < 0;
+      ta.value = cur >= 0 ? items[cur].text : "";
+      ta.placeholder = cur >= 0 ? "Write here. It saves automatically." : "Press ＋ New to create a note";
+      noteBadge(notesBtnEl);
+    };
+    const add = async () => {
+      const r = await form("New note", [{ label: "Title", value: `Note ${items.length + 1}` }]);
+      if (r && r[0]) { items.push({ title: r[0], text: "", at: Date.now() }); cur = items.length - 1; save(); sync(); ta.focus(); }
+    };
+    const rename = async () => {
+      if (cur < 0) return;
+      const r = await form("Rename note", [{ label: "Title", value: items[cur].title }]);
+      if (r && r[0]) { items[cur].title = r[0]; save(); sync(); }
+    };
+    const del = async () => {
+      if (cur < 0) return;
+      if (await confirmBox(`Delete note "${items[cur].title}"?`)) {
+        items.splice(cur, 1); cur = Math.min(cur, items.length - 1); save(); sync();
+      }
+    };
+    d.append(el("h3", {}, `Notes - ${t.name || curType}`),
+      el("div", { class: "ngrid" },
+        el("div", {}, ul,
+          el("div", { class: "btns", style: "justify-content:flex-start;margin-top:.4rem" },
+            el("button", { onclick: add }, "＋ New"), el("button", { onclick: rename }, "✎ Rename"), el("button", { onclick: del }, "− Delete"))),
+        ta),
       el("div", { class: "btns" }, el("button", { class: "primary", onclick: () => close(null) }, "Close")));
-    setTimeout(() => ta.focus(), 0);
+    sync();
   });
 }
 
@@ -903,9 +942,15 @@ function mergeTypes(src) {
     if (!D.types[tn]) { D.types[tn] = { name: t.name || "", lists: {} }; st.types++; }
     const lt = D.types[tn];
     if (!lt.name && t.name) lt.name = t.name;
-    if (t.notes && t.notes.trim()) {
-      if (!lt.notes || !lt.notes.trim()) lt.notes = t.notes;
-      else if (!lt.notes.includes(t.notes.trim())) lt.notes += "\n\n" + t.notes.trim();
+    const incoming = Array.isArray(t.noteItems) ? t.noteItems : ((t.notes || "").trim() ? [{ text: t.notes, at: Date.now() }] : []);
+    if (incoming.length) {
+      const mine = notesOf(lt);
+      incoming.forEach((n, i) => {
+        const tx = (n.text || "").trim(), ti = n.title || `Note ${i + 1}`;
+        if (mine.some(m => m.title === ti && m.text.trim() === tx)) return;
+        if (!tx && !n.title) return;
+        mine.push({ title: mine.some(m => m.title === ti) ? ti + " (backup)" : ti, text: tx, at: n.at || Date.now() });
+      });
     }
     for (const [ln, sl] of Object.entries(t.lists || {})) {
       if (!sl || !Array.isArray(sl.columns) || !Array.isArray(sl.rows)) continue;
@@ -979,6 +1024,7 @@ function openSettings() {
         el("button", { onclick: go(editTypes) }, "Edit campaign types"),
         el("button", { onclick: go(editLists) }, "Edit lists"),
         el("button", { onclick: go(editColumns) }, "Edit columns"),
+        el("button", { onclick: go(openNotes) }, "Notes"),
         el("button", { onclick: go(changePw) }, "Change password"),
         el("button", { onclick: go(renderLogin) }, "Lock")),
       el("div", { class: "btns" },
