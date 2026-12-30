@@ -194,10 +194,19 @@ function renderMain() {
       el("button", { title: "Save a backup and share it", onclick: shareBackup }, "💾 Save / Share"),
       el("button", { title: "Open a backup and merge it", onclick: openBackup }, "📂 Open")),
     el("h3", {}, "Campaign type"), typeList);
+  const nameVal = curType ? (D.types[curType].name || curType) : "";
+  const fit = n => `width:${Math.max(14, n + 2)}ch`;
   nameInput = el("input", {
-    class: "name", placeholder: "Campaign name", value: curType ? (D.types[curType].name || curType) : "",
-    oninput: e => { if (curType) { D.types[curType].name = e.target.value; save(); } }
+    class: "name", placeholder: "Campaign name", value: nameVal, style: fit(nameVal.length),
+    oninput: e => {
+      if (curType) { D.types[curType].name = e.target.value; save(); }
+      e.target.style.width = fit(e.target.value.length).slice(6);
+    }
   });
+  const notesBtn = el("button", {
+    class: "notesbtn" + (curType && (D.types[curType].notes || "").trim() ? " has" : ""),
+    title: "Notes", onclick: () => openNotes(notesBtn)
+  }, "📝");
   const lists = curType ? Object.keys(D.types[curType].lists) : [];
   listBox = el("div", { class: "chips" }, lists.map(n => {
     const c = D.types[curType].lists[n].color, sel = n === curList;
@@ -208,7 +217,7 @@ function renderMain() {
     el("button", { class: "chip", title: "List options: colors, date and dropdown fields", onclick: openListOptions }, "🎨"));
   work = el("div");
   root.replaceChildren(el("div", { class: "app" },
-    el("main", {}, nameInput, el("h3", {}, "Lists"), listBox, work), aside));
+    el("main", {}, el("div", { class: "namebar" }, notesBtn, nameInput), el("h3", {}, "Lists"), listBox, work), aside));
   renderWork();
 }
 
@@ -856,6 +865,24 @@ function openSummary() {
   });
 }
 
+/* ---------- notes ---------- */
+function openNotes(btn) {
+  if (!curType) return;
+  const t = D.types[curType];
+  modal((d, close) => {
+    d.style.width = "min(94vw, 36rem)";
+    const ta = el("textarea", { rows: 12, placeholder: "Write your notes here. They save automatically." });
+    ta.value = t.notes || "";
+    ta.addEventListener("input", () => {
+      t.notes = ta.value; save();
+      btn.classList.toggle("has", !!ta.value.trim());
+    });
+    d.append(el("h3", {}, `Notes - ${t.name || curType}`), ta,
+      el("div", { class: "btns" }, el("button", { class: "primary", onclick: () => close(null) }, "Close")));
+    setTimeout(() => ta.focus(), 0);
+  });
+}
+
 /* ---------- backup / share / merge ---------- */
 async function shareBackup() {
   const data = JSON.stringify({ app: "campaign-manager", version: 1, date: new Date().toISOString(), types: D.types });
@@ -876,6 +903,10 @@ function mergeTypes(src) {
     if (!D.types[tn]) { D.types[tn] = { name: t.name || "", lists: {} }; st.types++; }
     const lt = D.types[tn];
     if (!lt.name && t.name) lt.name = t.name;
+    if (t.notes && t.notes.trim()) {
+      if (!lt.notes || !lt.notes.trim()) lt.notes = t.notes;
+      else if (!lt.notes.includes(t.notes.trim())) lt.notes += "\n\n" + t.notes.trim();
+    }
     for (const [ln, sl] of Object.entries(t.lists || {})) {
       if (!sl || !Array.isArray(sl.columns) || !Array.isArray(sl.rows)) continue;
       if (!lt.lists[ln]) { lt.lists[ln] = { columns: [], rows: [] }; st.lists++; }

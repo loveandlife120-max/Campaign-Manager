@@ -85,3 +85,7 @@ td.csel{background:color-mix(in srgb,var(--accent) 28%,transparent)!important;ou
 tr.r-sub.wk td{font-weight:600;background:var(--head)}
 tr.r-sub.mo td{font-weight:700;background:var(--accent);color:#fff}
 tr.r-year td,tr.r-total td{font-weight:700;border-top:2px solid var(--accent)}
+.namebar{display:flex;justify-content:center;align-items:center;gap:.5rem}
+.namebar .name{width:auto;max-width:100%;text-align:center;flex:none}
+.notesbtn{position:relative;font-size:1.3em;padding:.3em .5em;flex:none}
+.notesbtn.has::after{content:"";position:absolute;top:.2em;right:.2em;width:.6em;height:.6em;border-radius:50%;background:var(--accent)}
