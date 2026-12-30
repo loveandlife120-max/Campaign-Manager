@@ -1,0 +1,86 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>دليل الخطوات: Campaign Manager</title>
+<style>
+body{font-family:system-ui,"Segoe UI",Tahoma,sans-serif;max-width:50rem;margin:0 auto;padding:1.2rem;line-height:1.9;color:#1f2937;background:#f9fafb}
+h1{font-size:1.6rem}h2{margin-top:2.2rem;padding-top:.6rem;border-top:2px solid #2563eb;font-size:1.3rem}
+code{background:#e5e7eb;padding:.1em .4em;border-radius:5px;font-size:.92em;unicode-bidi:isolate}
+ol,ul{padding-inline-start:1.5rem}li{margin:.35rem 0}a{color:#2563eb}
+.toc{background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:.6rem 1rem}
+.top{font-size:.85em;margin-top:.6rem;display:block}
+@media(prefers-color-scheme:dark){body{background:#1e1f24;color:#e5e7eb}code{background:#3a3d46}.toc{background:#2a2c33;border-color:#3a3d46}a{color:#60a5fa}}
+</style></head><body>
+<h1>دليل الخطوات: Campaign Manager</h1>
+<p>كل قسم هنا ليه اسم ثابت. دوّر عليه في الفهرس ونفّذ الخطوات بالترتيب.</p>
+<div class="toc" id="top"><ul>
+<li><a href="#publish">نشر البرنامج على GitHub Pages</a></li>
+<li><a href="#update">تحديث ملفات البرنامج بعد أي تعديل</a></li>
+<li><a href="#install">تثبيت البرنامج كتطبيق</a></li>
+<li><a href="#devices">نقل البيانات بين جهازين</a></li>
+<li><a href="#ms-register">تسجيل تطبيق في Microsoft (مرة واحدة لـ OneDrive وOutlook)</a></li>
+<li><a href="#onedrive">ربط OneDrive</a></li>
+<li><a href="#outlook">ربط Outlook (Microsoft) للإرسال المباشر</a></li>
+<li><a href="#gmail">ربط Gmail للإرسال المباشر</a></li>
+<li><a href="#dropdown">إضافة dropdown list لخانة</a></li>
+<li><a href="#summary">تقرير Summary (أسبوعي وشهري)</a></li>
+<li><a href="#to-note">إرسال خانات من الجدول لملاحظة</a></li>
+<li><a href="#problems">مشاكل شائعة وحلها</a></li>
+</ul></div>
+<h2 id="publish">نشر البرنامج على GitHub Pages</h2>
+<p>بتعمل الخطوات دي مرة واحدة.</p>
+<ol><li>ادخل على github.com وسجّل دخول.</li><li>اضغط علامة + فوق على اليمين، وبعدين New repository.</li><li>اكتب اسم الريبو، مثلا <code dir="ltr">campaign-manager-pwa</code>، واختار Public، واضغط Create repository.</li><li>اضغط الرابط uploading an existing file.</li><li>فك ضغط ملف الـ zip، وحدد كل الملفات اللي جواه، واسحبها على الصفحة. ارفع الملفات نفسها مش الفولدر.</li><li>استنى لحد ما الأسماء تظهر كلها، وبعدين اضغط Commit changes.</li><li>من الريبو اضغط Settings، وبعدين Pages من القايمة اللي على الشمال.</li><li>تحت Branch اختار main والفولدر <code dir="ltr">/ (root)</code>، واضغط Save.</li><li>استنى دقيقة أو اتنين وحدّث الصفحة. الرابط هيظهر فوق، وشكله <code dir="ltr">https://اسمك.github.io/campaign-manager-pwa/</code>.</li></ol>
+<p>العنوان ده هتحتاجه بعدين في الربط مع Google ومايكروسوفت.</p>
+<a class="top" href="#top">للفهرس</a>
+<h2 id="update">تحديث ملفات البرنامج بعد أي تعديل</h2>
+<ol><li>افتح الريبو على GitHub.</li><li>ادخل على الملف اللي اتغير، مثلا <code dir="ltr">app.js</code>.</li><li>اضغط أيقونة القلم ✎ فوق على اليمين.</li><li>اضغط Ctrl+A عشان تحدد النص القديم كله، وامسحه.</li><li>الصق المحتوى الجديد من الملف اللي نزّلته.</li><li>اضغط Commit changes، وبعدين Commit changes تاني في النافذة اللي تظهر.</li><li>افتح الموقع واضغط Ctrl+Shift+R. لو البرنامج متسطّب كتطبيق، اقفله وافتحه مرتين.</li></ol>
+<p>طريقة تانية: من الريبو اضغط Add file ثم Upload files، واسحب الملف بنفس اسمه. الملف القديم بيتبدل.</p>
+<p>ملحوظة: ملف <code dir="ltr">sw.js</code> بيتغير مع كل تحديث، فارفعه دايما مع الباقي. من غيره المتصفح ممكن يفضل يعرض النسخة القديمة.</p>
+<a class="top" href="#top">للفهرس</a>
+<h2 id="install">تثبيت البرنامج كتطبيق</h2>
+<ul><li>كروم أو إيدج على الكمبيوتر: اضغط أيقونة Install في شريط العنوان، أو افتح القايمة ⋮ وادور على Install.</li><li>أندرويد (كروم): القايمة ⋮ ثم Add to Home screen أو Install app.</li><li>آيفون (سفاري): زرار المشاركة ثم Add to Home Screen.</li><li>لو غيّرت الأيقونة: امسح التطبيق وسطّبه من الأول.</li><li>السهم الصغير على اختصار ويندوز: ثبّت التطبيق في شريط المهام (Pin to taskbar) أو في Start. الأيقونة هناك بتظهر من غير سهم.</li></ul>
+<a class="top" href="#top">للفهرس</a>
+<h2 id="devices">نقل البيانات بين جهازين</h2>
+<p>البيانات متخزنة في المتصفح على كل جهاز. الطريقة دي بتنقلها من غير ما تمسح حاجة من الجهاز التاني.</p>
+<ol><li>على الجهاز الأول اضغط 💾 Save / Share.</li><li>اختار Share or save as a file. على الموبايل اختار واتساب أو إيميل. على الكمبيوتر الملف بينزل في Downloads، ابعته لنفسك.</li><li>على الجهاز التاني افتح البرنامج واضغط 📂 Open.</li><li>اختار ملف <code dir="ltr">campaign-backup-التاريخ.json</code>.</li></ol>
+<p>الدمج بيضيف الناقص بس: الأنواع والقوائم والأعمدة والسجلات والملاحظات. اللي مكتوب عندك قبل كده مش بيتغير.</p>
+<p>اعمل نسخة احتياطية كل فترة. لو مسحت بيانات المتصفح من غير نسخة، البيانات بتروح.</p>
+<a class="top" href="#top">للفهرس</a>
+<h2 id="ms-register">تسجيل تطبيق في Microsoft (مرة واحدة لـ OneDrive وOutlook)</h2>
+<p>التسجيل ده بيخدم OneDrive والإيميل مع بعض، وتسجيل التطبيق نفسه مجاني.</p>
+<ol><li>افتح entra.microsoft.com وسجّل دخول بحساب مايكروسوفت. لو طلب منك تعمل حساب Azure مجاني، اعمله.</li><li>من القايمة اختار Identity ثم Applications ثم App registrations، واضغط New registration.</li><li>في Name اكتب <code dir="ltr">Campaign Manager</code>.</li><li>في Supported account types، لو حسابك شخصي (outlook.com أو hotmail.com) اختار Accounts in any organizational directory and personal Microsoft accounts.</li><li>سيب Redirect URI فاضي، واضغط Register.</li><li>في صفحة Overview انسخ Application (client) ID.</li><li>من القايمة اللي على الشمال اضغط Authentication، وبعدين Add a platform، واختار Single-page application.</li><li>في Redirect URIs الصق عنوان موقعك بالظبط. أسهل طريقة تنسخه من البرنامج: Settings ثم Cloud and email، وفيه زرار Copy. اضغط Configure.</li><li>في البرنامج افتح Settings ثم Cloud and email، والصق الـ ID في Application (client) ID، واختار Account type، واضغط Save.</li></ol>
+<p>لازم تختار Single-page application. لو اخترت Web هتظهر رسالة خطأ وقت الربط.</p>
+<a class="top" href="#top">للفهرس</a>
+<h2 id="onedrive">ربط OneDrive</h2>
+<p>خلّص قسم تسجيل تطبيق في Microsoft الأول.</p>
+<ol><li>افتح Settings ثم Cloud and email.</li><li>في Account type اختار Personal account لو حسابك outlook أو hotmail أو live، أو Work or school account لو حساب شغل أو مدرسة. اضغط Save وافتح النافذة تاني.</li><li>اضغط Connect.</li><li>سجّل دخول في صفحة مايكروسوفت ووافق على الصلاحيات.</li><li>هترجع للبرنامج. اكتب كلمة سر البرنامج، وهتلاقي رسالة Connected to your Microsoft account.</li><li>جرّب: 💾 Save / Share ثم Upload to OneDrive.</li></ol>
+<p>مكان الملفات: في الحساب الشخصي هتلاقيها في OneDrive ثم Apps ثم اسم التطبيق اللي سجلته. في حساب الشغل هتلاقيها في فولدر <code dir="ltr">CampaignManager</code>. بيتعمل ملف بتاريخ اليوم وملف اسمه <code dir="ltr">campaign-latest.json</code>.</p>
+<p>على جهاز تاني: سجّل نفس الـ Client ID، واعمل Connect بنفس الحساب، وبعدين Save / Share ثم Merge the latest backup from OneDrive.</p>
+<p>تسجيل الدخول بيفضل حوالي 24 ساعة. بعدها افتح Cloud and email واضغط Reconnect.</p>
+<a class="top" href="#top">للفهرس</a>
+<h2 id="outlook">ربط Outlook (Microsoft) للإرسال المباشر</h2>
+<p>خلّص قسم تسجيل تطبيق في Microsoft الأول.</p>
+<ol><li>افتح Settings ثم Cloud and email.</li><li>علّم على Also let the app send email from my Microsoft account.</li><li>في Send email directly with اختار Microsoft.</li><li>اكتب إيميل افتراضي لو عايز، واضغط Connect. لو كنت متصل قبل كده اضغط Reconnect.</li><li>وافق على الصلاحيات، ومنها إرسال الإيميل.</li><li>جرّب: 💾 Save / Share ثم Send by email، واكتب العنوان واضغط Send.</li></ol>
+<p>الإيميل بيتبعت من حسابك ويظهر في Sent. الحد الأقصى للنسخة 2.5 ميجا. لو حساب الشغل مانع صلاحية الإرسال، اطلب من مسؤول النظام يوافق عليها.</p>
+<a class="top" href="#top">للفهرس</a>
+<h2 id="gmail">ربط Gmail للإرسال المباشر</h2>
+<p>محتاج حساب Gmail وعنوان موقعك على GitHub Pages. العنوان اللي هتستخدمه هنا من غير اسم الريبو ومن غير / في الآخر، زي <code dir="ltr">https://اسمك.github.io</code>.</p>
+<ol><li>افتح console.cloud.google.com وسجّل دخول بحساب Gmail.</li><li>من اسم المشروع فوق اضغط New project، واكتب <code dir="ltr">Campaign Manager</code>، واضغط Create. اتأكد إنه المشروع المختار.</li><li>من القايمة ☰ اختار APIs and Services ثم Library، وادور على Gmail API واضغط Enable.</li><li>من القايمة ☰ افتح Google Auth platform. لو أول مرة، اضغط Get started.</li><li>اكتب App name، مثلا Campaign Manager، وإيميلك في User support email. في Audience اختار External. اكتب إيميلك في Contact information، ووافق على السياسة، واضغط Create.</li><li>من الشمال افتح Audience، وتحت Test users اضغط Add users، واكتب عنوان Gmail بتاعك، واضغط Save.</li><li>افتح Data Access، واضغط Add or remove scopes. ضيف <code dir="ltr">https://www.googleapis.com/auth/gmail.send</code> و <code dir="ltr">https://www.googleapis.com/auth/userinfo.email</code>، واضغط Update ثم Save.</li><li>افتح Clients واضغط Create client. في Application type اختار Web application، واكتب أي اسم.</li><li>تحت Authorized JavaScript origins اضغط Add URI والصق عنوان موقعك. في البرنامج هتلاقيه في Settings ثم Cloud and email ثم Gmail setup، وجنبه زرار Copy. اضغط Create.</li><li>انسخ الـ Client ID اللي ظهر.</li><li>في البرنامج افتح Settings ثم Cloud and email، واختار Google (Gmail) في Send email directly with، واضغط Save.</li><li>افتح Gmail setup والصق الـ Client ID، واضغط Connect Gmail.</li><li>في نافذة Google اختار حسابك. لو ظهرت رسالة Google hasn&#x27;t verified this app، اضغط Advanced ثم Go to Campaign Manager، ووافق.</li><li>جرّب: 💾 Save / Share ثم Send by email.</li></ol>
+<p>المشروع بيفضل في وضع Testing. الموافقة بتخلص بعد 7 أيام، فهتوافق من جديد كل أسبوع تقريبا. الإذن اللي بياخده البرنامج هو إرسال إيميل بس، مش قراية الرسائل.</p>
+<p>بعد ما تقفل البرنامج وتفتحه، هتظهر نافذة Google سريعة قبل أول إرسال.</p>
+<a class="top" href="#top">للفهرس</a>
+<h2 id="dropdown">إضافة dropdown list لخانة</h2>
+<ol><li>افتح القايمة واضغط ＋ Add.</li><li>تحت الخانة اللي عايزها علّم على Dropdown list for this field.</li><li>لو مربع الأسماء مش ظاهر اضغط ✎ Edit names. اكتب الأسماء، كل اسم في سطر.</li><li>اضغط Save. القايمة اتحفظت للخانة دي.</li><li>المرة الجاية اكتب أول حرف أو حرفين في الخانة، والأسماء المطابقة بتظهر. اختار بالماوس، أو بالأسهم وEnter.</li><li>لو الاسم مش موجود اختار ＋ Add &quot;الاسم&quot; to this list.</li></ol>
+<p>عشان القايمة تفتح بكل أسمائها أول ما تدوس على الخانة: Settings ثم Dropdown lists ثم Show all names when I click the field.</p>
+<p>لتغيير نوع خانة (نص أو تاريخ أو dropdown): اضغط 🎨 جنب أزرار القوائم وروح Fields in the Add form.</p>
+<a class="top" href="#top">للفهرس</a>
+<h2 id="summary">تقرير Summary (أسبوعي وشهري)</h2>
+<ol><li>افتح القايمة. لو عايز سجلات معينة اعمل بحث الأول، لأن التقرير بيحسب الظاهر في البحث.</li><li>اضغط 📊 Summary.</li><li>في Date column اختار عمود التاريخ.</li><li>في Group by اختار Day أو Week أو Month أو Year.</li><li>تحت Columns to add up علّم الأعمدة اللي عايز تجمعها.</li><li>في Show اختار كل عمود لوحده، أو كلهم مجمعين، أو الاتنين.</li><li>اضغط Chart لو عايز رسم بياني، وSave image لحفظه. Excel وCopy للتصدير.</li></ol>
+<p>الأسبوع بيبدأ يوم الاتنين، وبيبدأ من جديد في أول كل شهر. فإجمالي الشهر دايما يساوي مجموع أسابيعه.</p>
+<a class="top" href="#top">للفهرس</a>
+<h2 id="to-note">إرسال خانات من الجدول لملاحظة</h2>
+<ol><li>اضغط على خانة واسحب بالماوس لتحديد الخانات. Ctrl+A بيحدد الجدول كله.</li><li>اضغط كليك يمين واختار Send to note، أو اضغط زرار 📤 To note.</li><li>اختار الملاحظة من القايمة، أو ＋ New note لملاحظة جديدة.</li><li>لو عايز أسماء الأعمدة فوق الكلام علّم على Include column titles.</li></ol>
+<p>الكلام بيتضاف تحت اللي مكتوب في الملاحظة. النافذة العايمة بتتحرك بالسحب من شريطها، وتقدر توقفها من Settings ثم Floating notes window.</p>
+<a class="top" href="#top">للفهرس</a>
+<h2 id="problems">مشاكل شائعة وحلها</h2>
+<ul><li>البرنامج مش بيتحدث بعد رفع ملف جديد: اضغط Ctrl+Shift+R. لو متسطّب كتطبيق، اقفله وافتحه مرتين.</li><li>نسيت كلمة السر: مفيش طريقة لاسترجاعها. الحل إنك تمسح بيانات الموقع من إعدادات المتصفح وتفتح البرنامج من جديد، وبعدين 📂 Open لنسخة احتياطية. من غير نسخة البيانات بتروح.</li><li>مايكروسوفت: رسالة فيها AADSTS50011 معناها إن الـ Redirect URI مش زي اللي في البرنامج. انسخه من Cloud and email والصقه تاني في Authentication.</li><li>مايكروسوفت: رسالة فيها AADSTS9002326 معناها إنك سجلت المنصة Web بدل Single-page application. شيلها وضيف Single-page application.</li><li>مايكروسوفت: انتهت الجلسة: افتح Cloud and email واضغط Reconnect. الجلسة بتدوم حوالي 24 ساعة.</li><li>Google: خطأ access_denied أو 403: إيميلك مش في Test users. ضيفه من Audience.</li><li>Google: خطأ origin_mismatch: العنوان في Authorized JavaScript origins غلط. لازم يكون من غير اسم الريبو ومن غير / في الآخر.</li><li>Google: الموافقة خلصت بعد أسبوع: افتح Gmail setup واضغط Reconnect.</li><li>نافذة تسجيل الدخول مش بتظهر: اسمح للنوافذ المنبثقة (popups) للموقع في المتصفح.</li><li>الإيميل المباشر بيفشل: لو النسخة أكتر من 2.5 ميجا احفظها كملف أو ارفعها على OneDrive.</li></ul>
+<a class="top" href="#top">للفهرس</a>
+</body></html>

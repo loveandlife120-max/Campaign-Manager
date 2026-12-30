@@ -99,3 +99,18 @@ tr.r-year td,tr.r-total td{font-weight:700;border-top:2px solid var(--accent)}
 .nlist{max-height:40vh;overflow:auto}
 .ngrid textarea{min-height:16rem;margin:0;resize:vertical}
 @media(max-width:700px){.ngrid{grid-template-columns:1fr}}
+.seq{width:1%;text-align:center;opacity:.8;user-select:none}
+td.seq{cursor:default}
+.ctx{position:fixed;z-index:2000;min-width:11rem;box-shadow:0 8px 24px #0005}
+.floatnotes{position:fixed;z-index:30;background:var(--panel);border:1px solid var(--head);border-radius:12px;box-shadow:0 10px 30px #0006;display:flex;flex-direction:column;resize:both;overflow:hidden;min-width:300px;min-height:260px;max-width:96vw;max-height:94vh}
+.fhead{cursor:move;padding:.5rem .8rem;background:var(--head);display:flex;justify-content:space-between;align-items:center;user-select:none;touch-action:none}
+.npanel{flex:1;min-height:0;display:flex;flex-direction:column}
+.floatnotes .npanel{padding:.6rem}
+.floatnotes .ngrid{flex:1;min-height:0;grid-template-columns:minmax(7rem,32%) 1fr}
+.floatnotes .ngrid textarea{height:100%;min-height:8rem;resize:none}
+.floatnotes .nlist{max-height:none}
+.bigopt{display:flex;flex-direction:column;align-items:flex-start;width:100%;margin:.4rem 0;text-align:left;padding:.7em 1em}
+.bigopt small{opacity:.7;margin-top:.15rem}
+.steps{margin:.3rem 0 .6rem;padding-left:1.2rem;font-size:.9em;line-height:1.5}
+.steps li{padding:0;border:0;cursor:default;list-style:decimal}
+.steps li:hover{background:none}

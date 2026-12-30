@@ -150,6 +150,7 @@ function applySettings() {
 
 /* ---------- login ---------- */
 function renderLogin() {
+  closeFloat();
   root.replaceChildren();
   const create = !D.auth;
   const p1 = el("input", { type: "password", placeholder: create ? "New password" : "Password" });
@@ -188,7 +189,7 @@ function renderMain() {
   const aside = el("aside", {},
     el("div", { class: "tools" },
       el("button", { title: "Settings", onclick: openSettings }, "⚙"),
-      (notesBtnEl = el("button", { class: "notesbtn", title: "Notes", onclick: () => openNotes() }, "📝")),
+      (notesBtnEl = el("button", { class: "notesbtn", title: "Notes", onclick: () => openNotes(true) }, "📝")),
       el("button", { title: "Zoom in", onclick: () => zoom(1) }, "+"),
       el("button", { title: "Zoom out", onclick: () => zoom(-1) }, "−")),
     el("div", { class: "tools wide" },
@@ -217,6 +218,8 @@ function renderMain() {
   root.replaceChildren(el("div", { class: "app" },
     el("main", {}, el("div", { class: "namebar" }, nameInput), el("h3", {}, "Lists"), listBox, work), aside));
   renderWork();
+  refreshFloat();
+  if (pendingMsg) { toast(pendingMsg); pendingMsg = ""; }
 }
 
 function iconBtn(icon, text, title, fn, cls = "") {
@@ -230,12 +233,14 @@ function renderWork() {
   const inp = el("input", { type: "search", placeholder: "Search...", value: query, style: searchStyle(l),
     oninput: e => { query = e.target.value; renderRows(); } });
   tableWrap = el("div", { class: "scroll" });
+  tableWrap.addEventListener("contextmenu", tableMenu);
   countEl = el("div", { class: "count" });
   work.append(el("div", { class: "bar" }, inp,
     iconBtn("＋", "Add", "Add record", addRow, "primary"),
     iconBtn("📥", "Import", "Import from Excel or Word", importFile),
     iconBtn("💾", "Export", "Export as Excel or Word", exportFile),
-    iconBtn("📊", "Summary", "Totals per day, week, month or year", openSummary)), tableWrap, countEl);
+    iconBtn("📊", "Summary", "Totals per day, week, month or year", openSummary),
+    iconBtn("📤", "To note", "Send the selected cells to a note (select by dragging)", () => sendToNote(), "keep")), tableWrap, countEl);
   renderRows();
 }
 function editable(node, commit) {
@@ -275,7 +280,17 @@ function selectedText() {
   return lines.join("\n");
 }
 document.addEventListener("mouseup", () => { dragging = false; });
-document.addEventListener("mousedown", e => { if (!e.target.closest || !e.target.closest("td[data-vr]")) clearSel(); });
+document.addEventListener("mousedown", e => {
+  if (!e.target.closest || !e.target.closest("td[data-vr], .ctx, .keep, dialog, .floatnotes")) clearSel();
+});
+document.addEventListener("keydown", e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a" && cellSel) {
+    const a = document.activeElement;
+    if (a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.isContentEditable)) return;
+    e.preventDefault(); selectAll();
+  }
+  if (e.key === "Escape") closeMenu();
+});
 document.addEventListener("keydown", e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "c" && cellSel) {
     const a = document.activeElement;
@@ -323,7 +338,7 @@ function renderRows() {
     if (!matches(query, row)) return;
     shown++;
     const open = unlocked.has(row);
-    body.append(el("tr", {}, l.columns.map((_, c) => cellEl(l, i, c, shown - 1)),
+    body.append(el("tr", {}, el("td", { class: "seq" }, String(i + 1)), l.columns.map((_, c) => cellEl(l, i, c, shown - 1)),
       el("td", { class: "act" },
         el("button", { title: "Copy row", onclick: () => copyRow(row) }, "📋"), " ",
         el("button", { title: open ? "Lock row" : "Unlock to edit", class: open ? "primary" : "",
@@ -331,7 +346,7 @@ function renderRows() {
         el("button", { title: "Delete", onclick: () => delRow(i) }, "✕"))));
   });
   tableWrap.replaceChildren(el("table", {},
-    el("thead", {}, el("tr", {}, l.columns.map((c, k) => headEl(l, k, c)), el("th"))), body));
+    el("thead", {}, el("tr", {}, el("th", { class: "seq", style: l.color ? `background:${l.color};color:${contrast(l.color)}` : "" }, "#"), l.columns.map((c, k) => headEl(l, k, c)), el("th"))), body));
   baseCount = `${shown} of ${l.rows.length} records · tap 🔒 on a row to edit it`;
   countEl.textContent = baseCount;
 }
@@ -578,8 +593,16 @@ function fieldControl(f) {
   ta.value = (f.options || []).join("\n");
   const chk = el("input", { type: "checkbox" });
   chk.checked = f.kind === "list";
-  const sync = () => { ta.style.display = chk.checked ? "block" : "none"; };
-  chk.addEventListener("change", () => { sync(); if (chk.checked) ta.focus(); });
+  const alwaysShow = D.settings.ddShowEditor === true;
+  const edBtn = el("button", { type: "button", class: "mini", onclick: () => {
+    ta.style.display = ta.style.display === "none" ? "block" : "none";
+    if (ta.style.display === "block") ta.focus();
+  } }, "✎ Edit names");
+  const sync = () => {
+    edBtn.style.display = chk.checked ? "" : "none";
+    ta.style.display = chk.checked && (alwaysShow || !parseOpts(ta.value).length) ? "block" : "none";
+  };
+  chk.addEventListener("change", () => { sync(); if (ta.style.display === "block") ta.focus(); });
   sync();
   const sg = suggest(input, {
     enabled: () => chk.checked,
@@ -587,8 +610,18 @@ function fieldControl(f) {
     onAdd: t => { ta.value = (ta.value.trim() ? ta.value.trim() + "\n" : "") + t; }
   });
   const toggle = el("label", { class: "chk" }, chk, " Dropdown list for this field");
-  return { input, node: el("div", {}, sg, toggle, ta),
+  return { input, node: el("div", {}, sg, el("div", { class: "row", style: "justify-content:space-between" }, toggle, edBtn), ta),
     getMeta: () => ({ type: chk.checked ? "list" : "text", options: parseOpts(ta.value) }) };
+}
+function rankOptions(all, q) {
+  const qs = normalize(q).split(" ").filter(Boolean);
+  if (!qs.length) return [...all];
+  return all.map(o => {
+    const words = normalize(o).split(" ");
+    const pre = qs.every(t => words.some(w => w.startsWith(t)));
+    const s = pre ? (words[0].startsWith(qs[0]) ? 0 : 0.5) : (matches(q, [o]) ? 1 : 2);
+    return { o, s };
+  }).filter(x => x.s < 2).sort((a, b) => a.s - b.s).map(x => x.o);
 }
 function suggest(input, f) {
   const box = el("ul", { class: "suggest" });
@@ -596,11 +629,11 @@ function suggest(input, f) {
   let items = [], hi = -1;
   const mark = () => [...box.children].forEach((li, i) => li.classList.toggle("hi", i === hi));
   const pick = it => { input.value = it.t; if (it.add) f.onAdd(it.t); box.hidden = true; };
-  const show = () => {
+  const show = fromClick => {
     if (!f.enabled()) { box.hidden = true; return; }
-    const all = f.getOptions(), q = input.value.trim(), nq = normalize(q);
-    const opts = all.filter(o => !q || matches(q, [o]))
-      .sort((a, b) => (normalize(b).startsWith(nq) ? 1 : 0) - (normalize(a).startsWith(nq) ? 1 : 0)).slice(0, 8);
+    const all = f.getOptions(), q = input.value.trim();
+    if (fromClick === true && !q && D.settings.ddOpenOnClick !== true) { box.hidden = true; return; }
+    const opts = rankOptions(all, q).slice(0, 12);
     items = opts.map(t => ({ t }));
     if (q && !all.some(o => nk(o) === nk(q))) items.push({ t: q, add: true });
     hi = -1;
@@ -608,8 +641,9 @@ function suggest(input, f) {
       it.add ? `＋ Add "${it.t}" to this list` : it.t)));
     box.hidden = !items.length;
   };
-  input.addEventListener("input", show);
-  input.addEventListener("focus", show);
+  input.addEventListener("input", () => show());
+  input.addEventListener("focus", () => show(true));
+  input.addEventListener("click", () => show(true));
   input.addEventListener("blur", () => setTimeout(() => { box.hidden = true; }, 120));
   input.addEventListener("keydown", e => {
     if (box.hidden || !items.length) return;
@@ -863,7 +897,65 @@ function openSummary() {
   });
 }
 
+/* ---------- table selection tools ---------- */
+let ctxEl = null;
+function closeMenu() { if (ctxEl) { ctxEl.remove(); ctxEl = null; } }
+function showMenu(x, y, entries) {
+  closeMenu();
+  const m = el("ul", { class: "ctx" }, entries.map(([t, fn]) => el("li", { onclick: () => { closeMenu(); fn(); } }, t)));
+  m.style.left = Math.max(4, Math.min(x, innerWidth - 200)) + "px";
+  m.style.top = Math.max(4, Math.min(y, innerHeight - 140)) + "px";
+  document.body.append(m); ctxEl = m;
+}
+function copySel() {
+  navigator.clipboard.writeText(selectedText()).then(() => toast("Copied")).catch(() => {});
+}
+function selectAll() {
+  const tds = [...tableWrap.querySelectorAll("td[data-vr]")];
+  if (!tds.length) return;
+  cellSel = { r1: 0, c1: 0, r2: tds.reduce((m, t) => Math.max(m, +t.dataset.vr), 0), c2: tds.reduce((m, t) => Math.max(m, +t.dataset.c), 0) };
+  paintSel();
+}
+function tableMenu(e) {
+  const td = e.target.closest("td[data-vr]");
+  if (!td) return;
+  e.preventDefault();
+  const vr = +td.dataset.vr, c = +td.dataset.c, rc = cellSel && normRect(cellSel);
+  if (!(rc && vr >= rc.r1 && vr <= rc.r2 && c >= rc.c1 && c <= rc.c2)) { cellSel = { r1: vr, c1: c, r2: vr, c2: c }; paintSel(); }
+  showMenu(e.clientX, e.clientY, [["📋 Copy", copySel], ["📝 Send to note…", () => sendToNote()], ["▦ Select all", selectAll]]);
+}
+async function sendToNote() {
+  if (!cellSel) return toast("Select cells first: click and drag over them");
+  const t = D.types[curType], items = notesOf(t), l = curL(), rc = normRect(cellSel), body = selectedText();
+  const pick = await modal((d, close) => {
+    const chk = el("input", { type: "checkbox" });
+    const out = v => close({ v, head: chk.checked });
+    d.append(el("h3", {}, "Send to note"),
+      el("ul", { class: "mlist" }, items.length
+        ? items.map((n, i) => el("li", { onclick: () => out(i) }, n.title))
+        : [el("li", { style: "opacity:.6;cursor:default" }, "No notes yet")]),
+      el("label", { class: "chk" }, chk, " Include column titles"),
+      el("div", { class: "btns" },
+        el("button", { onclick: () => close(null) }, "Cancel"),
+        el("button", { class: "primary", onclick: () => out("new") }, "＋ New note")));
+  });
+  if (!pick) return;
+  let idx = pick.v;
+  if (idx === "new") {
+    const r = await form("New note", [{ label: "Title", value: `Note ${items.length + 1}` }]);
+    if (!r || !r[0]) return;
+    items.push({ title: r[0], text: "", at: Date.now() }); idx = items.length - 1;
+  }
+  const text = (pick.head ? l.columns.slice(rc.c1, rc.c2 + 1).join("\t") + "\n" : "") + body;
+  const n = items[idx];
+  n.text = (n.text.trim() ? n.text.replace(/\s+$/, "") + "\n\n" : "") + text;
+  save(); noteBadge(notesBtnEl);
+  if (notesApi) notesApi.select(idx);
+  toast(`Sent to "${n.title}"`);
+}
+
 /* ---------- notes ---------- */
+let floatEl = null, notesApi = null;
 function notesOf(t) {
   if (!Array.isArray(t.noteItems)) {
     t.noteItems = (t.notes || "").trim() ? [{ text: t.notes, at: Date.now() }] : [];
@@ -878,52 +970,419 @@ function noteBadge(btn) {
   btn.dataset.n = n ? String(n) : "";
   btn.classList.toggle("has", n > 0);
 }
-function openNotes() {
-  if (!curType) return;
+function notesPanel() {
   const t = D.types[curType], items = notesOf(t);
   let cur = items.length ? 0 : -1;
+  const ul = el("ul", { class: "nlist" });
+  const ta = el("textarea", { rows: 14 });
+  ta.addEventListener("input", () => { if (cur >= 0) { items[cur].text = ta.value; save(); } });
+  const sync = () => {
+    ul.replaceChildren(...(items.length
+      ? items.map((n, i) => el("li", { class: i === cur ? "sel" : "", onclick: () => { cur = i; sync(); } }, n.title))
+      : [el("li", { style: "opacity:.6;cursor:default" }, "No notes yet")]));
+    ta.disabled = cur < 0;
+    ta.value = cur >= 0 ? items[cur].text : "";
+    ta.placeholder = cur >= 0 ? "Write here. It saves automatically." : "Press ＋ New to create a note";
+    noteBadge(notesBtnEl);
+  };
+  const add = async () => {
+    const r = await form("New note", [{ label: "Title", value: `Note ${items.length + 1}` }]);
+    if (r && r[0]) { items.push({ title: r[0], text: "", at: Date.now() }); cur = items.length - 1; save(); sync(); ta.focus(); }
+  };
+  const rename = async () => {
+    if (cur < 0) return;
+    const r = await form("Rename note", [{ label: "Title", value: items[cur].title }]);
+    if (r && r[0]) { items[cur].title = r[0]; save(); sync(); }
+  };
+  const del = async () => {
+    if (cur < 0) return;
+    if (await confirmBox(`Delete note "${items[cur].title}"?`)) {
+      items.splice(cur, 1); cur = Math.min(cur, items.length - 1); save(); sync();
+    }
+  };
+  const node = el("div", { class: "npanel" }, el("div", { class: "ngrid" },
+    el("div", {}, ul,
+      el("div", { class: "btns", style: "justify-content:flex-start;margin-top:.4rem" },
+        el("button", { onclick: add }, "＋ New"), el("button", { onclick: rename }, "✎ Rename"), el("button", { onclick: del }, "− Delete"))),
+    ta));
+  notesApi = { select: i => { cur = i; sync(); } };
+  sync();
+  return node;
+}
+function closeFloat() { if (floatEl) { floatEl.remove(); floatEl = null; notesApi = null; } }
+function fillFloat() {
+  const t = D.types[curType];
+  const head = el("div", { class: "fhead" }, el("span", {}, `📝 Notes - ${t.name || curType}`),
+    el("button", { class: "mini", title: "Close", onclick: closeFloat }, "✕"));
+  floatEl.replaceChildren(head, notesPanel());
+  head.addEventListener("pointerdown", e => {
+    if (e.target.closest("button")) return;
+    const sx = e.clientX, sy = e.clientY, r = floatEl.getBoundingClientRect();
+    head.setPointerCapture(e.pointerId);
+    const move = ev => {
+      floatEl.style.left = Math.max(-r.width + 90, Math.min(innerWidth - 90, r.left + ev.clientX - sx)) + "px";
+      floatEl.style.top = Math.max(0, Math.min(innerHeight - 40, r.top + ev.clientY - sy)) + "px";
+    };
+    const up = () => { head.removeEventListener("pointermove", move); head.removeEventListener("pointerup", up); savePos(); };
+    head.addEventListener("pointermove", move); head.addEventListener("pointerup", up);
+  });
+}
+function savePos() {
+  if (!floatEl) return;
+  const r = floatEl.getBoundingClientRect();
+  D.settings.notesPos = { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) };
+  save();
+}
+function refreshFloat() {
+  if (!floatEl) return;
+  if (!curType || D.settings.floatNotes === false) closeFloat(); else fillFloat();
+}
+function openNotes(toggle) {
+  if (!curType) return;
+  if (D.settings.floatNotes !== false) {
+    if (floatEl) { if (toggle) closeFloat(); return; }
+    const p = D.settings.notesPos || { x: Math.max(20, innerWidth - 520), y: 90, w: 480, h: 420 };
+    floatEl = el("div", { class: "floatnotes" });
+    floatEl.style.cssText = `left:${p.x}px;top:${p.y}px;width:${p.w}px;height:${p.h}px`;
+    fillFloat();
+    document.body.append(floatEl);
+    let tm; new ResizeObserver(() => { clearTimeout(tm); tm = setTimeout(savePos, 400); }).observe(floatEl);
+    return;
+  }
   modal((d, close) => {
     d.style.width = "min(96vw, 46rem)";
-    const ul = el("ul", { class: "nlist" });
-    const ta = el("textarea", { rows: 14 });
-    ta.addEventListener("input", () => { if (cur >= 0) { items[cur].text = ta.value; save(); } });
-    const sync = () => {
-      ul.replaceChildren(...(items.length
-        ? items.map((n, i) => el("li", { class: i === cur ? "sel" : "", onclick: () => { cur = i; sync(); } }, n.title))
-        : [el("li", { style: "opacity:.6;cursor:default" }, "No notes yet")]));
-      ta.disabled = cur < 0;
-      ta.value = cur >= 0 ? items[cur].text : "";
-      ta.placeholder = cur >= 0 ? "Write here. It saves automatically." : "Press ＋ New to create a note";
-      noteBadge(notesBtnEl);
-    };
-    const add = async () => {
-      const r = await form("New note", [{ label: "Title", value: `Note ${items.length + 1}` }]);
-      if (r && r[0]) { items.push({ title: r[0], text: "", at: Date.now() }); cur = items.length - 1; save(); sync(); ta.focus(); }
-    };
-    const rename = async () => {
-      if (cur < 0) return;
-      const r = await form("Rename note", [{ label: "Title", value: items[cur].title }]);
-      if (r && r[0]) { items[cur].title = r[0]; save(); sync(); }
-    };
-    const del = async () => {
-      if (cur < 0) return;
-      if (await confirmBox(`Delete note "${items[cur].title}"?`)) {
-        items.splice(cur, 1); cur = Math.min(cur, items.length - 1); save(); sync();
-      }
-    };
-    d.append(el("h3", {}, `Notes - ${t.name || curType}`),
-      el("div", { class: "ngrid" },
-        el("div", {}, ul,
-          el("div", { class: "btns", style: "justify-content:flex-start;margin-top:.4rem" },
-            el("button", { onclick: add }, "＋ New"), el("button", { onclick: rename }, "✎ Rename"), el("button", { onclick: del }, "− Delete"))),
-        ta),
+    d.addEventListener("close", () => { notesApi = null; });
+    d.append(el("h3", {}, `Notes - ${D.types[curType].name || curType}`), notesPanel(),
       el("div", { class: "btns" }, el("button", { class: "primary", onclick: () => close(null) }, "Close")));
-    sync();
+  });
+}
+
+/* ---------- cloud: OneDrive and email ---------- */
+const MS_AUTH = "https://login.microsoftonline.com/common/oauth2/v2.0/authorize";
+const MS_TOKEN = "https://login.microsoftonline.com/common/oauth2/v2.0/token";
+const GRAPH = "https://graph.microsoft.com/v1.0";
+const TKEY = "cm_ms_token";
+let pendingMsg = "";
+const msCfg = () => (D.settings.ms = D.settings.ms || {});
+const redirectUri = () => location.origin + location.pathname.replace(/index\.html$/, "");
+const msTokenInfo = () => { try { return JSON.parse(localStorage.getItem(TKEY)); } catch { return null; } };
+const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+function msScopes() {
+  const c = msCfg();
+  return ["User.Read", c.account === "work" ? "Files.ReadWrite" : "Files.ReadWrite.AppFolder", "offline_access", ...(c.useMail ? ["Mail.Send"] : [])].join(" ");
+}
+function backupPayload() {
+  return {
+    data: JSON.stringify({ app: "campaign-manager", version: 1, date: new Date().toISOString(), types: D.types }),
+    name: `campaign-backup-${new Date().toISOString().slice(0, 10)}.json`
+  };
+}
+async function msConnect() {
+  const c = msCfg();
+  if (!c.clientId) return toast("Paste your Application (client) ID first");
+  const verifier = b64url(crypto.getRandomValues(new Uint8Array(32)));
+  const challenge = b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
+  const state = b64url(crypto.getRandomValues(new Uint8Array(12)));
+  sessionStorage.setItem("cm_pkce", JSON.stringify({ verifier, state }));
+  const q = new URLSearchParams({
+    client_id: c.clientId, response_type: "code", redirect_uri: redirectUri(), response_mode: "query",
+    scope: msScopes(), state, code_challenge: challenge, code_challenge_method: "S256", prompt: "select_account"
+  });
+  location.href = `${MS_AUTH}?${q}`;
+}
+function storeToken(j, extra = {}) {
+  const old = msTokenInfo() || {};
+  localStorage.setItem(TKEY, JSON.stringify({
+    ...old, ...extra, access: j.access_token, refresh: j.refresh_token || old.refresh,
+    exp: Date.now() + (j.expires_in - 60) * 1000
+  }));
+}
+async function msHandleRedirect() {
+  const p = new URLSearchParams(location.search);
+  if (!p.has("code") && !p.has("error")) return;
+  const saved = JSON.parse(sessionStorage.getItem("cm_pkce") || "null");
+  history.replaceState(null, "", redirectUri());
+  sessionStorage.removeItem("cm_pkce");
+  if (p.has("error")) { pendingMsg = "Microsoft sign-in failed: " + (p.get("error_description") || p.get("error")); return; }
+  if (!saved || saved.state !== p.get("state")) { pendingMsg = "Microsoft sign-in check failed. Try again."; return; }
+  const r = await fetch(MS_TOKEN, {
+    method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ client_id: msCfg().clientId, grant_type: "authorization_code", code: p.get("code"),
+      redirect_uri: redirectUri(), code_verifier: saved.verifier, scope: msScopes() })
+  });
+  const j = await r.json();
+  if (!r.ok) { pendingMsg = "Microsoft sign-in failed: " + (j.error_description || j.error); return; }
+  storeToken(j);
+  try {
+    const me = await (await fetch(`${GRAPH}/me?$select=displayName,mail,userPrincipalName`, { headers: { Authorization: "Bearer " + j.access_token } })).json();
+    storeToken(j, { name: me.displayName || me.mail || me.userPrincipalName });
+  } catch {}
+  pendingMsg = "Connected to your Microsoft account";
+}
+async function msToken() {
+  const t = msTokenInfo();
+  if (!t) throw new Error("Not connected. Open Cloud and email settings and press Connect.");
+  if (Date.now() < t.exp) return t.access;
+  if (!t.refresh) throw new Error("Session expired. Press Connect again.");
+  const r = await fetch(MS_TOKEN, {
+    method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ client_id: msCfg().clientId, grant_type: "refresh_token", refresh_token: t.refresh, scope: msScopes() })
+  });
+  const j = await r.json();
+  if (!r.ok) throw new Error("Your Microsoft session expired. Open Cloud and email settings and press Connect again.");
+  storeToken(j);
+  return j.access_token;
+}
+async function msFetch(path, opts = {}) {
+  const token = await msToken();
+  const r = await fetch(path.startsWith("http") ? path : GRAPH + path,
+    { ...opts, headers: { Authorization: "Bearer " + token, ...(opts.headers || {}) } });
+  if (!r.ok) {
+    let m = r.statusText || String(r.status);
+    try { const j = await r.json(); m = (j.error && (j.error.message || j.error.code)) || m; } catch {}
+    const e = new Error(m); e.status = r.status; throw e;
+  }
+  return r;
+}
+const oneDrivePath = name => msCfg().account === "work"
+  ? `/me/drive/root:/CampaignManager/${encodeURIComponent(name)}`
+  : `/me/drive/special/approot:/${encodeURIComponent(name)}`;
+async function oneDrivePut(name, data) {
+  const base = oneDrivePath(name), blob = new Blob([data]);
+  if (blob.size < 3.5e6) {
+    await msFetch(base + ":/content", { method: "PUT", headers: { "Content-Type": "application/json" }, body: data });
+    return;
+  }
+  const s = await (await msFetch(base + ":/createUploadSession", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ item: { "@microsoft.graph.conflictBehavior": "replace" } }) })).json();
+  const r = await fetch(s.uploadUrl, { method: "PUT", headers: { "Content-Range": `bytes 0-${blob.size - 1}/${blob.size}` }, body: blob });
+  if (!r.ok) throw new Error("Upload failed (" + r.status + ")");
+}
+async function uploadOneDrive() {
+  if (!msTokenInfo()) { toast("Connect your Microsoft account first"); return openCloudSettings(); }
+  const { data, name } = backupPayload();
+  if (!navigator.onLine) { download(new Blob([data], { type: "application/json" }), name); return toast("No internet. The backup was saved as a file instead."); }
+  try {
+    toast("Uploading to OneDrive...");
+    await oneDrivePut(name, data);
+    await oneDrivePut("campaign-latest.json", data);
+    toast(msCfg().account === "work" ? "Uploaded to OneDrive > CampaignManager" : "Uploaded to OneDrive > Apps");
+  } catch (e) { toast("Upload failed: " + e.message); }
+}
+async function mergeFromOneDrive() {
+  if (!msTokenInfo()) { toast("Connect your Microsoft account first"); return openCloudSettings(); }
+  if (!navigator.onLine) return toast("No internet connection");
+  try {
+    const meta = await (await msFetch(oneDrivePath("campaign-latest.json"))).json();
+    const url = meta["@microsoft.graph.downloadUrl"];
+    if (!url) throw new Error("File not found");
+    const j = await (await fetch(url)).json();
+    if (!j || typeof j.types !== "object") throw new Error("This is not a backup file");
+    const st = mergeTypes(j.types);
+    save(); renderMain();
+    toast(`Added ${st.rows} record(s), filled ${st.filled} blank field(s), ${st.lists} new list(s)`);
+  } catch (e) { toast(e.status === 404 ? "No backup on OneDrive yet. Upload one first." : "Merge failed: " + e.message); }
+}
+async function graphSendMail(to, name, data) {
+  const bytes = new TextEncoder().encode(data);
+  if (bytes.length > 2.5e6) throw new Error("The backup is over 2.5 MB. Use OneDrive instead.");
+  let bin = ""; bytes.forEach(b => { bin += String.fromCharCode(b); });
+  await msFetch("/me/sendMail", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ message: {
+      subject: "Campaign Manager backup",
+      body: { contentType: "Text", content: `The backup file ${name} is attached.` },
+      toRecipients: [{ emailAddress: { address: to } }],
+      attachments: [{ "@odata.type": "#microsoft.graph.fileAttachment", name, contentType: "application/json", contentBytes: btoa(bin) }]
+    }, saveToSentItems: true })
+  });
+}
+/* ---------- Gmail (Google Identity Services) ---------- */
+const G_SCOPE = "https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/userinfo.email";
+let gTok = null;
+function bytesToB64(bytes) {
+  let s = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+const toB64Url = bytes => bytesToB64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+function mimeMessage(to, subject, text, name, bytes) {
+  const b = "cm" + Math.random().toString(36).slice(2) + Date.now().toString(36);
+  const subj = `=?UTF-8?B?${bytesToB64(new TextEncoder().encode(subject))}?=`;
+  const att = bytesToB64(bytes).replace(/(.{76})/g, "$1\r\n");
+  return [
+    `To: ${to}`, `Subject: ${subj}`, "MIME-Version: 1.0",
+    `Content-Type: multipart/mixed; boundary="${b}"`, "",
+    `--${b}`, 'Content-Type: text/plain; charset="UTF-8"', "Content-Transfer-Encoding: 7bit", "", text, "",
+    `--${b}`, `Content-Type: application/json; name="${name}"`, "Content-Transfer-Encoding: base64",
+    `Content-Disposition: attachment; filename="${name}"`, "", att, `--${b}--`, ""
+  ].join("\r\n");
+}
+function loadGsi() {
+  return new Promise((res, rej) => {
+    if (window.google && google.accounts && google.accounts.oauth2) return res();
+    const s = document.createElement("script");
+    s.src = "https://accounts.google.com/gsi/client";
+    s.onload = () => res();
+    s.onerror = () => rej(new Error("Could not load Google sign-in. Check your internet connection."));
+    document.head.append(s);
+  });
+}
+async function gToken() {
+  const g = D.settings.g || {};
+  if (!g.clientId) throw new Error("Add your Google Client ID in Cloud and email settings first");
+  if (gTok && Date.now() < gTok.exp) return gTok.access;
+  await loadGsi();
+  return new Promise((res, rej) => {
+    const client = google.accounts.oauth2.initTokenClient({
+      client_id: g.clientId, scope: G_SCOPE,
+      callback: r => {
+        if (r.error) return rej(new Error(r.error_description || r.error));
+        gTok = { access: r.access_token, exp: Date.now() + (r.expires_in - 60) * 1000 };
+        res(r.access_token);
+      },
+      error_callback: e => rej(new Error(e.type === "popup_closed" ? "The Google sign-in window was closed" : (e.message || e.type || "Google sign-in failed")))
+    });
+    client.requestAccessToken({ prompt: g.connected ? "" : "consent" });
+  });
+}
+async function gmailSend(to, name, data) {
+  const bytes = new TextEncoder().encode(data);
+  if (bytes.length > 2.5e6) throw new Error("The backup is over 2.5 MB. Save it as a file or use OneDrive instead.");
+  const token = await gToken();
+  const msg = mimeMessage(to, "Campaign Manager backup", `The backup file ${name} is attached.`, name, bytes);
+  const r = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
+    method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    body: JSON.stringify({ raw: toB64Url(new TextEncoder().encode(msg)) })
+  });
+  if (!r.ok) {
+    let m = r.statusText || String(r.status);
+    try { const j = await r.json(); m = (j.error && j.error.message) || m; } catch {}
+    if (r.status === 401) gTok = null;
+    throw new Error(m);
+  }
+}
+function openGmailSettings() {
+  const g = D.settings.g = D.settings.g || {};
+  modal((d, close) => {
+    d.style.width = "min(96vw, 42rem)"; d.style.overflow = "auto"; d.style.maxHeight = "92vh";
+    const cid = el("input", { value: g.clientId || "", placeholder: "xxxxxxxx.apps.googleusercontent.com" });
+    const org = el("input", { value: location.origin, readonly: "" });
+    const persist = () => { g.clientId = cid.value.trim(); save(); };
+    const field = (t, n) => el("div", { class: "field" }, el("span", { class: "lbl" }, t), n);
+    d.append(el("h3", {}, "Gmail setup"),
+      el("a", { href: "guide.html#gmail", target: "_blank" }, "📖 Open the full step-by-step guide"),
+      el("ol", { class: "steps" },
+        el("li", {}, "Open console.cloud.google.com and create a project."),
+        el("li", {}, "APIs and Services, then Library: enable Gmail API."),
+        el("li", {}, "OAuth consent screen (Google Auth Platform): choose External, fill the app name and your email."),
+        el("li", {}, "Audience: add your Gmail address under Test users."),
+        el("li", {}, "Data access: add the scopes gmail.send and userinfo.email."),
+        el("li", {}, "Credentials: Create credentials, OAuth client ID, Web application. Under Authorized JavaScript origins paste the address below. No redirect URI is needed."),
+        el("li", {}, "Copy the Client ID into the box below and press Connect Gmail.")),
+      field("Authorized JavaScript origin", el("div", { class: "row" }, org,
+        el("button", { class: "mini", onclick: () => navigator.clipboard.writeText(org.value).then(() => toast("Copied")) }, "Copy"))),
+      field("Google Client ID", cid),
+      el("div", { class: "count" }, g.connected ? `Connected${g.email ? " as " + g.email : ""}.` : "Not connected"),
+      el("div", { class: "btns" },
+        g.connected ? el("button", { onclick: () => { g.connected = false; g.email = ""; gTok = null; save(); close(null); toast("Disconnected"); } }, "Disconnect") : null,
+        el("button", { class: "primary", onclick: async () => {
+          persist();
+          try {
+            const tk = await gToken();
+            g.connected = true;
+            try { g.email = (await (await fetch("https://www.googleapis.com/oauth2/v3/userinfo", { headers: { Authorization: "Bearer " + tk } })).json()).email || ""; } catch {}
+            save(); close(null); toast("Gmail connected" + (g.email ? ": " + g.email : ""));
+          } catch (e) { toast(e.message); }
+        } }, g.connected ? "Reconnect" : "Connect Gmail"),
+        el("button", { onclick: () => { persist(); close(null); } }, "Save"),
+        el("button", { onclick: () => close(null) }, "Close")));
+  });
+}
+
+async function emailBackup() {
+  const c = msCfg();
+  const r = await form("Send backup by email", [{ label: "To (email address)", value: c.email || "", type: "email" }], "Send");
+  if (!r || !r[0]) return;
+  if (!/^[^\s<>@,;]+@[^\s<>@,;]+$/.test(r[0])) return toast("That email address does not look right");
+  c.email = r[0]; save();
+  if ((c.mailProvider || "microsoft") === "google") loadGsi().catch(() => {});
+  const { data, name } = backupPayload();
+  const file = new File([data], name, { type: "application/json" });
+  if (!navigator.onLine) { download(file, name); return toast("No internet. The backup was saved as a file instead."); }
+  const g = D.settings.g || {};
+  if ((c.mailProvider || "microsoft") === "google" && g.clientId) {
+    try { await gmailSend(r[0], name, data); return toast(`Email sent${g.email ? " from " + g.email : ""} to ${r[0]}`); }
+    catch (e) { toast("Direct send failed: " + e.message); }
+  } else if ((c.mailProvider || "microsoft") === "microsoft" && c.useMail && msTokenInfo()) {
+    try { await graphSendMail(r[0], name, data); return toast("Email sent to " + r[0]); }
+    catch (e) { toast("Direct send failed: " + e.message); }
+  }
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: "Campaign Manager backup", text: "Backup for " + r[0] }); return; }
+    catch (e) { if (e.name === "AbortError") return; }
+  }
+  download(file, name);
+  location.href = `mailto:${encodeURIComponent(r[0])}?subject=${encodeURIComponent("Campaign Manager backup")}&body=${encodeURIComponent(`The backup file ${name} was saved in your Downloads folder. Attach it to this email.`)}`;
+  toast("File saved. Attach it to the email that just opened.");
+}
+function shareBackup() {
+  const info = msTokenInfo(), c = msCfg();
+  modal((d, close) => {
+    const opt = (title, sub, fn) => el("button", { class: "bigopt", onclick: () => { close(null); fn(); } }, el("b", {}, title), el("small", {}, sub));
+    d.append(el("h3", {}, "Save / Share backup"),
+      opt("📤 Share or save as a file", "Phone: opens the share sheet. Computer: downloads the file.", shareFile),
+      opt("✉ Send by email",
+        (c.mailProvider === "google" && (D.settings.g || {}).clientId) ? "Sends straight from your Gmail"
+          : (c.mailProvider !== "google" && c.useMail && info) ? "Sends straight from your Microsoft account"
+          : "Opens your email app with the file ready to attach", emailBackup),
+      opt("☁ Upload to OneDrive", info ? `Signed in as ${info.name || "your account"}` : "Connect your account first", uploadOneDrive),
+      opt("⬇ Merge the latest backup from OneDrive", "Adds missing data only. Nothing is deleted.", mergeFromOneDrive),
+      el("div", { class: "btns" },
+        el("button", { onclick: () => { close(null); openCloudSettings(); } }, "⚙ Cloud and email settings"),
+        el("button", { onclick: () => close(null) }, "Cancel")));
+  });
+}
+function openCloudSettings() {
+  const c = msCfg();
+  modal((d, close) => {
+    d.style.width = "min(96vw, 40rem)"; d.style.overflow = "auto"; d.style.maxHeight = "92vh";
+    const cid = el("input", { value: c.clientId || "", placeholder: "Application (client) ID" });
+    const acc = el("select", {}, [["personal", "Personal account (outlook.com, hotmail.com, live.com)"], ["work", "Work or school account"]]
+      .map(([v, t]) => el("option", { value: v, ...((c.account || "personal") === v ? { selected: "" } : {}) }, t)));
+    const mail = el("input", { type: "checkbox" }); mail.checked = c.useMail === true;
+    const to = el("input", { type: "email", value: c.email || "", placeholder: "Default email address" });
+    const prov = el("select", {}, [["microsoft", "Microsoft (Outlook, Hotmail, Microsoft 365)"], ["google", "Google (Gmail)"]]
+      .map(([v, t]) => el("option", { value: v, ...((c.mailProvider || "microsoft") === v ? { selected: "" } : {}) }, t)));
+    const red = el("input", { value: redirectUri(), readonly: "" });
+    const info = msTokenInfo();
+    const field = (t, n) => el("div", { class: "field" }, el("span", { class: "lbl" }, t), n);
+    const persist = () => { c.clientId = cid.value.trim(); c.account = acc.value; c.useMail = mail.checked; c.email = to.value.trim(); c.mailProvider = prov.value; save(); };
+    d.append(el("h3", {}, "Cloud and email"),
+      el("a", { href: "guide.html#ms-register", target: "_blank" }, "📖 Open the full step-by-step guide"),
+      el("ol", { class: "steps" },
+        el("li", {}, "Open entra.microsoft.com, then App registrations, then New registration."),
+        el("li", {}, "Pick the account type that matches yours (personal accounts are included in the multi-tenant option)."),
+        el("li", {}, "Redirect URI: choose Single-page application (SPA) and paste the address below."),
+        el("li", {}, "After Register, copy Application (client) ID from the Overview page into the box below.")),
+      field("Redirect address (paste into Azure)", el("div", { class: "row" }, red,
+        el("button", { class: "mini", onclick: () => navigator.clipboard.writeText(red.value).then(() => toast("Copied")) }, "Copy"))),
+      field("Application (client) ID", cid), field("Account type", acc),
+      el("label", { class: "chk" }, mail, " Also let the app send email from my Microsoft account (asks for the Mail.Send permission)"),
+      field("Send email directly with", prov),
+      field("Default email address for backups", to),
+      el("div", { class: "count" }, info ? `Connected as ${info.name || "your Microsoft account"}. Sign-in lasts about 24 hours.` : "Not connected"),
+      el("div", { class: "btns" },
+        info ? el("button", { onclick: () => { localStorage.removeItem(TKEY); close(null); toast("Disconnected"); } }, "Disconnect") : null,
+        el("button", { onclick: () => { persist(); close(null); openGmailSettings(); } }, "Gmail setup"),
+        el("button", { onclick: () => { persist(); close(null); } }, "Save"),
+        el("button", { class: "primary", onclick: () => { persist(); msConnect(); } }, info ? "Reconnect" : "Connect"),
+        el("button", { onclick: () => close(null) }, "Close")));
   });
 }
 
 /* ---------- backup / share / merge ---------- */
-async function shareBackup() {
+async function shareFile() {
   const data = JSON.stringify({ app: "campaign-manager", version: 1, date: new Date().toISOString(), types: D.types });
   const name = `campaign-backup-${new Date().toISOString().slice(0, 10)}.json`;
   const file = new File([data], name, { type: "application/json" });
@@ -1012,25 +1471,36 @@ function openBackup() {
 function openSettings() {
   const s = D.settings;
   modal((d, close) => {
+    d.style.overflow = "auto"; d.style.maxHeight = "92vh";
     const theme = el("select", {}, ["light", "dark", "blue"].map(t => el("option", { value: t, ...(t === s.theme ? { selected: "" } : {}) }, t[0].toUpperCase() + t.slice(1))));
     const accent = el("input", { type: "color", value: s.accent });
     const font = el("select", {}, FONTS.map(f => el("option", { value: f, ...(f === s.font ? { selected: "" } : {}) }, f)));
     const size = el("input", { type: "number", min: 10, max: 32, value: s.size });
+    const fl = el("input", { type: "checkbox" });
+    fl.checked = s.floatNotes !== false;
+    const ddo = el("input", { type: "checkbox" }); ddo.checked = s.ddOpenOnClick === true;
+    const dde = el("input", { type: "checkbox" }); dde.checked = s.ddShowEditor === true;
     const go = fn => () => { close(null); fn(); };
     d.append(el("h3", {}, "Settings"),
       el("label", {}, "Theme", theme), el("label", {}, "Accent color", accent),
       el("label", {}, "Font", font), el("label", {}, "Font size", size),
+      el("label", { class: "chk" }, fl, " Floating notes window (movable)"),
+      el("h3", {}, "Dropdown lists"),
+      el("label", { class: "chk" }, ddo, " Show all names when I click the field (off = closed until I type)"),
+      el("label", { class: "chk" }, dde, " Always show the names box inside Add"),
       el("div", { class: "btns", style: "justify-content:flex-start" },
         el("button", { onclick: go(editTypes) }, "Edit campaign types"),
         el("button", { onclick: go(editLists) }, "Edit lists"),
         el("button", { onclick: go(editColumns) }, "Edit columns"),
+        el("button", { onclick: () => window.open("guide.html", "_blank") }, "Help and guides"),
+        el("button", { onclick: go(openCloudSettings) }, "Cloud and email"),
         el("button", { onclick: go(openNotes) }, "Notes"),
         el("button", { onclick: go(changePw) }, "Change password"),
         el("button", { onclick: go(renderLogin) }, "Lock")),
       el("div", { class: "btns" },
         el("button", { onclick: () => close(null) }, "Cancel"),
         el("button", { class: "primary", onclick: () => {
-          Object.assign(s, { theme: theme.value, accent: accent.value, font: font.value,
+          Object.assign(s, { theme: theme.value, accent: accent.value, font: font.value, floatNotes: fl.checked, ddOpenOnClick: ddo.checked, ddShowEditor: dde.checked,
             size: Math.max(10, Math.min(32, +size.value || 16)) });
           save(); close(null); renderMain();
         } }, "Apply")));
@@ -1079,5 +1549,5 @@ async function changePw() {
 }
 
 applySettings();
-renderLogin();
+msHandleRedirect().catch(e => { pendingMsg = "Microsoft sign-in failed: " + e.message; }).then(renderLogin);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
