@@ -228,18 +228,21 @@ function renderMain() {
       el("li", { class: n === curType ? "sel" : "", onclick: () => { curType = n; curList = null; query = ""; renderMain(); } }, n))
     : [el("li", { style: "opacity:.6;cursor:default" }, "No campaign types yet")]);
   const uname = (D.settings.userName || "").trim();
+  const ord = D.settings.order || {};
+  const side4 = el("div", { class: "tools big reorder" }, sortKeys([
+    mk("settings", el("button", { title: "Settings", onclick: () => openSettings() }, "⚙")),
+    mk("notes", (notesBtnEl = el("button", { class: "notesbtn", title: "Notes", onclick: () => openNotes(true) }, "📝"))),
+    mk("zin", el("button", { title: "Zoom in", onclick: () => zoom(1) }, "+")),
+    mk("zout", el("button", { title: "Zoom out", onclick: () => zoom(-1) }, "−"))], ord.side4));
+  const side2 = el("div", { class: "tools wide reorder" }, sortKeys([
+    mk("share", el("button", { title: "Save a backup and share it", onclick: shareBackup }, "💾 Save / Share")),
+    mk("open", el("button", { title: "Open a backup and merge it", onclick: openBackup }, "📂 Open")),
+    ...(D.settings.extractOn === false ? [] : [mk("extract", el("button", { title: "Extract text (Ctrl+Shift+X)", onclick: () => startExtractor() }, "🔍 Extract text"))])], ord.side2));
+  const sideEdit = reorderToggle([{ node: side4, onSave: k => saveOrder("side4", k) }, { node: side2, onSave: k => saveOrder("side2", k) }],
+    "Change the order of these icons");
   const aside = el("aside", {},
-    uname ? el("div", { class: "hello", title: "User name" }, "👤 " + uname) : null,
-    el("div", { class: "tools big" },
-      el("button", { title: "Settings", onclick: () => openSettings() }, "⚙"),
-      (notesBtnEl = el("button", { class: "notesbtn", title: "Notes", onclick: () => openNotes(true) }, "📝")),
-      el("button", { title: "Zoom in", onclick: () => zoom(1) }, "+"),
-      el("button", { title: "Zoom out", onclick: () => zoom(-1) }, "−")),
-    el("div", { class: "tools wide" },
-      el("button", { title: "Save a backup and share it", onclick: shareBackup }, "💾 Save / Share"),
-      el("button", { title: "Open a backup and merge it", onclick: openBackup }, "📂 Open")),
-    el("div", { class: "tools wide" },
-      el("button", { title: "Copy text from anywhere on the screen (Ctrl+Shift+X)", onclick: () => startExtractor() }, "🔍 Extract text")),
+    el("div", { class: "toprow" }, uname ? el("div", { class: "hello", title: "User name" }, "👤 " + uname) : el("span"), sideEdit),
+    side4, side2,
     el("h3", {}, "Campaign type"), typeList,
     el("div", { class: "tools" },
       el("button", { title: "Add a campaign type", onclick: quickAddType }, "＋"),
@@ -255,13 +258,20 @@ function renderMain() {
   });
   noteBadge(notesBtnEl);
   const lists = curType ? Object.keys(D.types[curType].lists) : [];
-  listBox = el("div", { class: "chips" }, lists.map(n => {
+  const lc = el("div", { class: "lc reorder" }, lists.map(n => {
     const c = D.types[curType].lists[n].color, sel = n === curList;
     const st = c ? (sel ? `background:${c};border-color:${c};color:${contrast(c)}` : `border:2px solid ${c}`) : "";
-    return el("button", { class: "chip" + (sel ? " sel" : ""), style: st, onclick: () => { curList = n; query = ""; renderMain(); } }, n);
-  }),
+    return mk(n, el("button", { class: "chip" + (sel ? " sel" : ""), style: st, onclick: () => { curList = n; query = ""; renderMain(); } }, n));
+  }));
+  listBox = el("div", { class: "chips" }, lc,
     el("button", { class: "chip", title: "Add list", onclick: quickAddList }, "＋"),
-    el("button", { class: "chip", title: "List options: colors, date and dropdown fields", onclick: openListOptions }, "🎨"));
+    el("button", { class: "chip", title: "List options: colors, date and dropdown fields", onclick: openListOptions }, "🎨"),
+    reorderToggle([{ node: lc, onSave: keys => {
+      const old = D.types[curType].lists, neu = {};
+      keys.forEach(k => { if (old[k]) neu[k] = old[k]; });
+      Object.keys(old).forEach(k => { if (!neu[k]) neu[k] = old[k]; });
+      D.types[curType].lists = neu; save();
+    } }], "Change the order of the lists", "chip"));
   work = el("div");
   root.replaceChildren(el("div", { class: "app" },
     el("main", {}, ...(curType
@@ -285,12 +295,15 @@ function renderWork() {
   tableWrap = el("div", { class: "scroll" });
   tableWrap.addEventListener("contextmenu", tableMenu);
   countEl = el("div", { class: "count" });
-  work.append(el("div", { class: "bar" }, inp,
-    iconBtn("＋", "Add", "Add record", addRow, "primary"),
-    iconBtn("📥", "Import", "Import from Excel or Word", importFile),
-    iconBtn("💾", "Export", "Export as Excel or Word", exportFile),
-    iconBtn("📊", "Summary", "Totals per day, week, month or year", openSummary),
-    iconBtn("📤", "To note", "Send the selected cells to a note (select by dragging)", () => sendToNote(), "keep")), tableWrap, countEl);
+  const barOrd = (D.settings.order || {}).bar;
+  const btnrow = el("div", { class: "btnrow reorder" }, sortKeys([
+    mk("add", iconBtn("＋", "Add", "Add record", addRow, "primary")),
+    mk("import", iconBtn("📥", "Import", "Import from Excel or Word", importFile)),
+    mk("export", iconBtn("💾", "Export", "Export as Excel or Word", exportFile)),
+    mk("summary", iconBtn("📊", "Summary", "Totals per day, week, month or year", openSummary)),
+    mk("tonote", iconBtn("📤", "To note", "Send the selected cells to a note (select by dragging)", () => sendToNote(), "keep"))], barOrd));
+  const barEdit = reorderToggle([{ node: btnrow, onSave: k => saveOrder("bar", k) }], "Change the order of these buttons");
+  work.append(el("div", { class: "bar" }, inp, btnrow, barEdit), tableWrap, countEl);
   renderRows();
 }
 function editable(node, commit) {
@@ -1558,7 +1571,8 @@ function openSettings(start) {
       size: () => [el("h3", {}, "Button and list size"),
         row("Buttons", slider(s.btnScale || 100, v => upd({ btnScale: v }))),
         row("Lists (campaign types, lists, dropdown names)", slider(s.lstScale || 100, v => upd({ lstScale: v }))),
-        el("button", { onclick: () => { upd({ btnScale: 100, lstScale: 100 }); show("size"); } }, "Reset to 100%")],
+        el("button", { onclick: () => { upd({ btnScale: 100, lstScale: 100 }); show("size"); } }, "Reset to 100%"),
+        el("button", { onclick: () => { delete s.order; save(); renderMain(); toast("Icon order reset"); } }, "Reset icon order")],
       user: () => {
         const inp = el("input", { value: s.userName || "", placeholder: "Your name (optional)" });
         return [el("h3", {}, "User name"), row("Name", inp),
@@ -1585,12 +1599,86 @@ function openSettings(start) {
       notes: () => [el("h3", {}, "Notes"),
         chk(s.floatNotes !== false, "Floating notes window (movable)", v => { upd({ floatNotes: v }); refreshFloat(); }),
         btn("Open notes", () => openNotes(false))],
+      extract: () => [el("h3", {}, "Extract text"),
+        chk(s.extractOn !== false, "Show the Extract text button on the main screen (and the Ctrl+Shift+X shortcut)", v => { upd({ extractOn: v }); renderMain(); }),
+        el("div", { class: "count" }, "Turn it off to hide the button. Turn it on to show it again.")],
+      keys: () => [el("h3", {}, "Keyboard shortcuts"),
+        chk(s.shortcutsOn !== false, "Single-key shortcuts (A, I, E and the others)", v => upd({ shortcutsOn: v })),
+        el("div", { class: "count" }, "They work only when you are not typing. The letters follow the key position, so they also work on an Arabic keyboard. The Ctrl shortcuts are always on."),
+        el("div", { class: "scroll", style: "max-height:42vh;margin-top:.5rem" }, shortcutsTable())],
+      storage: () => {
+        const info = el("div", { class: "count" }, "Checking...");
+        const fill = async () => {
+          if (!navigator.storage || !navigator.storage.persisted) { info.textContent = "This browser does not support permanent storage."; return; }
+          const p = await navigator.storage.persisted();
+          let use = "";
+          try { const e = await navigator.storage.estimate(); use = ` Used ${(e.usage / 1048576).toFixed(1)} MB of ${(e.quota / 1048576).toFixed(0)} MB.`; } catch {}
+          info.textContent = (p ? "Permanent storage is ON. The browser will not delete your data when the device runs low on space."
+            : "Permanent storage is OFF. The browser may delete your data when the device runs low on space.") + use;
+        };
+        fill();
+        return [el("h3", {}, "Permanent storage"), info,
+          btn("Request permanent storage", async () => {
+            if (!navigator.storage || !navigator.storage.persist) return toast("Not supported in this browser");
+            const ok = await navigator.storage.persist();
+            toast(ok ? "Permanent storage is on" : "The browser did not allow it. Install the app and use it a few times, then try again.");
+            fill();
+          }),
+          el("div", { class: "count" }, "This asks the browser to keep your data. It does not replace backups.")];
+      },
+      auto: () => {
+        const a = (s.auto = s.auto || { on: false, where: "download", every: 60, keep: 10, last: 0, hash: "" });
+        const folderOk = !!window.showDirectoryPicker;
+        if (!folderOk && a.where === "folder") a.where = "download";
+        const sel = (opts, val, fn) => {
+          const x = el("select", {}, opts.map(([v, t]) => el("option", { value: v, ...(String(val) === String(v) ? { selected: "" } : {}) }, t)));
+          x.addEventListener("change", () => fn(x.value)); return x;
+        };
+        const status = el("div", { class: "count" }, autoStatusText());
+        const folderLine = el("div", { class: "count" }, a.folderName ? "Folder: " + a.folderName : "No folder chosen");
+        const keepIn = el("input", { type: "number", min: 1, max: 100, value: a.keep || 10 });
+        keepIn.addEventListener("change", () => { a.keep = Math.max(1, Math.min(100, +keepIn.value || 10)); save(); });
+        const folderBox = el("div", {}, folderLine,
+          btn("📁 Choose folder", async () => {
+            try {
+              const dir = await window.showDirectoryPicker({ mode: "readwrite" });
+              await idb("readwrite", st => st.put(dir, "dir"));
+              a.folderName = dir.name; save(); folderLine.textContent = "Folder: " + dir.name;
+            } catch (e) { if (e.name !== "AbortError") toast("Could not use that folder: " + e.message); }
+          }),
+          row("Keep the last (files)", keepIn),
+          el("div", { class: "count" }, "Pick a new empty folder. Do not pick Downloads or Desktop."));
+        const sync = () => { folderBox.style.display = a.where === "folder" ? "" : "none"; };
+        sync();
+        const whereOpts = [...(folderOk ? [["folder", "Folder on this computer"]] : []), ["onedrive", "OneDrive"], ["download", "Downloads folder"]];
+        return [el("h3", {}, "Auto backup"),
+          chk(a.on === true, "Turn on automatic backup", v => { a.on = v; save(); }),
+          row("Every", sel([[15, "15 minutes"], [60, "1 hour"], [360, "6 hours"], [1440, "1 day"], [10080, "1 week"]], a.every, v => { a.every = +v; save(); })),
+          row("Save to", sel(whereOpts, a.where, v => { a.where = v; save(); sync(); })),
+          folderBox,
+          el("div", { class: "btns", style: "justify-content:flex-start" },
+            el("button", { class: "primary", onclick: async () => {
+              if (a.where === "folder") {
+                try {
+                  const dir = await idb("readonly", st => st.get("dir"));
+                  if (dir && await dir.queryPermission({ mode: "readwrite" }) !== "granted") await dir.requestPermission({ mode: "readwrite" });
+                } catch {}
+              }
+              await autoBackupRun(true); status.textContent = autoStatusText();
+            } }, "Back up now")),
+          status,
+          el("div", { class: "count" }, "It runs only while the app is open and unlocked, and only when something changed. The Downloads option saves a new file each time. " + (folderOk ? "" : "Folder saving needs Chrome or Edge on a computer."))];
+      },
+      erase: () => [el("h3", {}, "Erase all data"),
+        el("div", { class: "count" }, "Deletes all campaign types, lists, records and notes on this device. Your settings, password and name stay."),
+        btn("🗑 Erase all data...", () => eraseAllData(close))],
       security: () => [el("h3", {}, "Password and lock"),
         btn("Change password", () => changePw()),
         btn("Lock now", () => { close(null); renderLogin(); })]
     };
     const nav = [["theme", "🎨 Theme"], ["font", "🔤 Font and zoom"], ["size", "↔ Button and list size"], ["user", "👤 User name"],
-      ["types", "🗂 Types, lists and columns"], ["dropdown", "▾ Dropdown lists"], ["notes", "📝 Notes"], ["security", "🔒 Password and lock"]];
+      ["types", "🗂 Types, lists and columns"], ["dropdown", "▾ Dropdown lists"], ["notes", "📝 Notes"], ["extract", "🔍 Extract text"], ["keys", "⌨ Keyboard shortcuts"],
+      ["storage", "🛡 Permanent storage"], ["auto", "💾 Auto backup"], ["erase", "🗑 Erase all data"], ["security", "🔒 Password and lock"]];
     const pane = el("div", { class: "spane" });
     const navEl = el("div", { class: "snav" }, nav.map(([k, t]) => el("button", { "data-k": k, onclick: () => show(k) }, t)),
       el("button", { onclick: () => window.open("guide.html", "_blank") }, "📖 Help and guides"),
@@ -1599,7 +1687,7 @@ function openSettings(start) {
       pane.replaceChildren(...panes[k]());
       navEl.querySelectorAll("button[data-k]").forEach(b => b.classList.toggle("on", b.dataset.k === k));
     };
-    d.append(el("h3", {}, "Settings"), el("div", { class: "sgrid" }, pane, navEl));
+    d.append(el("h3", {}, "Settings"), el("div", { class: "sgrid" }, navEl, pane));
     show(start && panes[start] ? start : "theme");
   });
 }
@@ -1676,7 +1764,7 @@ function extractIn(r) {
     return l.items.map((it, i) => (i ? (it.x - (l.items[i - 1].x + l.items[i - 1].w) > 20 ? "\t" : " ") : "") + it.t).join("");
   }).join("\n");
 }
-function startExtractor() {
+function startInAppExtractor() {
   closeMenu();
   const d = el("div", { class: "extov" });
   const box = el("div", { class: "extbox" });
@@ -1699,12 +1787,220 @@ function startExtractor() {
     finish(r.x2 - r.x1 > 4 && r.y2 - r.y1 > 4 ? r : null);
   });
   document.addEventListener("keydown", onKey, true);
-  let host = document.body;
-  try { host = [...document.querySelectorAll("dialog[open]")].filter(x => x.matches(":modal")).pop() || document.body; } catch {}
-  host.append(d);
+  overlayHost().append(d);
 }
+function overlayHost() {
+  try { return [...document.querySelectorAll("dialog[open]")].filter(x => x.matches(":modal")).pop() || document.body; } catch { return document.body; }
+}
+const scriptP = {};
+function loadScript(src) {
+  if (scriptP[src]) return scriptP[src];
+  return (scriptP[src] = new Promise((res, rej) => {
+    const s = document.createElement("script");
+    s.src = src; s.onload = () => res();
+    s.onerror = () => { delete scriptP[src]; rej(new Error("Could not load the OCR library. Check your internet connection.")); };
+    document.head.append(s);
+  }));
+}
+function startExtractor() {
+  modal((d, close) => {
+    const sel = el("select", {}, [["eng+ara", "English + Arabic"], ["eng", "English"], ["ara", "Arabic"]]
+      .map(([v, t]) => el("option", { value: v, ...((D.settings.ocrLang || "eng+ara") === v ? { selected: "" } : {}) }, t)));
+    d.append(el("h3", {}, "Extract text"),
+      el("button", { class: "bigopt", onclick: () => { close(null); startInAppExtractor(); } },
+        el("b", {}, "📋 This app"), el("small", {}, "Exact text from the screens of this app. Works offline.")),
+      el("button", { class: "bigopt", onclick: () => { D.settings.ocrLang = sel.value; save(); close(null); screenExtractor(sel.value); } },
+        el("b", {}, "🖥 Any window or screen"),
+        el("small", {}, "Takes a picture of another program and reads it with OCR. Needs internet and Chrome or Edge on a computer.")),
+      el("div", { class: "field" }, el("span", { class: "lbl" }, "Language for the window or screen mode"), sel),
+      el("div", { class: "btns" }, el("button", { onclick: () => close(null) }, "Cancel")));
+  });
+}
+async function screenExtractor(lang) {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) return toast("This browser cannot capture the screen. Use Chrome or Edge on a computer.");
+  if (!navigator.onLine) return toast("This mode needs an internet connection");
+  let stream;
+  try { stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false }); }
+  catch { return toast("Screen sharing was cancelled"); }
+  try {
+    const video = document.createElement("video");
+    video.srcObject = stream; video.muted = true;
+    await video.play();
+    await new Promise(r => setTimeout(r, 500));
+    const cv = document.createElement("canvas");
+    cv.width = video.videoWidth; cv.height = video.videoHeight;
+    cv.getContext("2d").drawImage(video, 0, 0);
+    pickRegion(cv, r => ocrRegion(cv, r, lang));
+  } catch (e) { toast("Could not capture the screen: " + e.message); }
+  finally { stream.getTracks().forEach(t => t.stop()); }
+}
+function pickRegion(cv, cb) {
+  const d = el("div", { class: "extov shot" }), box = el("div", { class: "extbox" });
+  cv.className = "shotimg";
+  d.append(cv, el("div", { class: "exthint" }, "Drag a box over the text you want. Esc to cancel."), box);
+  const geo = () => { const s = Math.min(innerWidth / cv.width, innerHeight / cv.height); return { s, ox: (innerWidth - cv.width * s) / 2, oy: (innerHeight - cv.height * s) / 2 }; };
+  let sx = 0, sy = 0, drag = false;
+  const rectOf = e => ({ x1: Math.min(sx, e.clientX), y1: Math.min(sy, e.clientY), x2: Math.max(sx, e.clientX), y2: Math.max(sy, e.clientY) });
+  const paint = r => Object.assign(box.style, { display: "block", left: r.x1 + "px", top: r.y1 + "px", width: r.x2 - r.x1 + "px", height: r.y2 - r.y1 + "px" });
+  const onKey = e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(null); } };
+  const finish = r => {
+    document.removeEventListener("keydown", onKey, true); d.remove();
+    if (!r) return;
+    const g = geo(), cl = (v, m) => Math.max(0, Math.min(m, v));
+    const x1 = cl((r.x1 - g.ox) / g.s, cv.width), x2 = cl((r.x2 - g.ox) / g.s, cv.width);
+    const y1 = cl((r.y1 - g.oy) / g.s, cv.height), y2 = cl((r.y2 - g.oy) / g.s, cv.height);
+    if (x2 - x1 > 4 && y2 - y1 > 4) cb({ x: x1, y: y1, w: x2 - x1, h: y2 - y1 });
+  };
+  d.addEventListener("pointerdown", e => { drag = true; sx = e.clientX; sy = e.clientY; d.setPointerCapture(e.pointerId); paint(rectOf(e)); });
+  d.addEventListener("pointermove", e => { if (drag) paint(rectOf(e)); });
+  d.addEventListener("pointerup", e => { if (!drag) return; drag = false; finish(rectOf(e)); });
+  document.addEventListener("keydown", onKey, true);
+  overlayHost().append(d);
+}
+async function ocrRegion(cv, r, lang) {
+  const k = r.w < 600 ? 3 : r.w < 1200 ? 2 : 1;
+  const c = document.createElement("canvas");
+  c.width = Math.round(r.w * k); c.height = Math.round(r.h * k);
+  const g = c.getContext("2d"); g.imageSmoothingQuality = "high";
+  g.drawImage(cv, r.x, r.y, r.w, r.h, 0, 0, c.width, c.height);
+  const wait = el("div", { class: "toast" }, "Reading the text... the first time it downloads the language data");
+  document.body.append(wait);
+  try {
+    await loadScript("https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js");
+    const worker = await Tesseract.createWorker(lang);
+    const res = await worker.recognize(c);
+    await worker.terminate();
+    wait.remove();
+    showExtracted((res.data.text || "").trim());
+  } catch (e) { wait.remove(); toast("Could not read the text: " + (e.message || e)); }
+}
+
+/* ---------- keyboard shortcuts ---------- */
+const stepType = k => {
+  const ks = Object.keys(D.types); if (!ks.length) return;
+  const i = Math.max(0, ks.indexOf(curType));
+  curType = ks[(i + k + ks.length) % ks.length]; curList = null; query = ""; renderMain();
+};
+const SC = [
+  { code: ["Slash"], shift: false, show: "/", text: "Go to the search box", run: () => { const i = document.querySelector(".bar input[type=search]"); if (i) i.focus(); } },
+  { code: ["KeyA"], shift: false, show: "A", text: "Add a record", run: () => curL() && addRow() },
+  { code: ["KeyI"], shift: false, show: "I", text: "Import from Excel or Word", run: () => curL() && importFile() },
+  { code: ["KeyE"], shift: false, show: "E", text: "Export to Excel or Word", run: () => curL() && exportFile() },
+  { code: ["KeyS"], shift: false, show: "S", text: "Summary report", run: () => curL() && openSummary() },
+  { code: ["KeyT"], shift: false, show: "T", text: "Send the selected cells to a note", run: () => curL() && sendToNote() },
+  { code: ["KeyN"], shift: false, show: "N", text: "Show or hide the notes window", run: () => openNotes(true) },
+  { code: ["KeyB"], shift: false, show: "B", text: "Save / Share backup", run: () => shareBackup() },
+  { code: ["KeyO"], shift: false, show: "O", text: "Open a backup", run: () => openBackup() },
+  { code: ["KeyX"], shift: false, show: "X", text: "Extract text", run: () => D.settings.extractOn !== false && startExtractor() },
+  { code: ["Comma"], shift: false, show: ",", text: "Settings", run: () => openSettings() },
+  { code: ["KeyH"], shift: false, show: "H", text: "Help and guides", run: () => window.open("guide.html", "_blank") },
+  { code: ["Equal", "NumpadAdd"], shift: null, show: "+", text: "Zoom in", run: () => { D.settings.size = Math.min(32, D.settings.size + 1); save(); applySettings(); } },
+  { code: ["Minus", "NumpadSubtract"], shift: null, show: "−", text: "Zoom out", run: () => { D.settings.size = Math.max(10, D.settings.size - 1); save(); applySettings(); } },
+  { code: ["KeyL"], shift: false, show: "L", text: "New list", run: () => quickAddList() },
+  { code: ["KeyC"], shift: false, show: "C", text: "New campaign type", run: () => quickAddType() },
+  { code: ["BracketLeft"], shift: false, show: "[", text: "Previous campaign type", run: () => stepType(-1) },
+  { code: ["BracketRight"], shift: false, show: "]", text: "Next campaign type", run: () => stepType(1) },
+  { code: [], shift: false, show: "1 to 9", text: "Open list number 1 to 9", run: () => {} },
+  { code: ["KeyD"], shift: false, show: "D", text: "Change the theme (light, dark, blue)", run: () => {
+    const th = ["light", "dark", "blue"]; D.settings.theme = th[(th.indexOf(D.settings.theme) + 1) % th.length];
+    save(); applySettings(); toast("Theme: " + D.settings.theme);
+  } },
+  { code: ["Slash"], shift: true, show: "?", text: "Show the keyboard shortcuts", run: () => showShortcuts() }
+];
+const SC_EXTRA = [
+  ["Ctrl+Shift+X", "Extract text from any place"], ["Ctrl+Shift+L", "Lock the app"],
+  ["Ctrl+A", "Select all the table cells"], ["Ctrl+C", "Copy the selected cells"],
+  ["Esc", "Close the top window, or clear the cell selection"], ["Enter", "Save in a form"],
+  ["↑ ↓ then Enter", "Pick a name from a dropdown list"]
+];
+function shortcutsTable() {
+  const rows = [...SC.map(s => [s.show, s.text]), ...SC_EXTRA];
+  return el("table", { class: "keys" }, el("tbody", {}, rows.map(([k, t]) => el("tr", {}, el("td", {}, el("kbd", {}, k)), el("td", {}, t)))));
+}
+function showShortcuts() {
+  modal((d, close) => {
+    d.dataset.modeless = "1"; d.style.width = "min(94vw, 34rem)";
+    d.append(el("h3", {}, "Keyboard shortcuts"), el("div", { class: "scroll", style: "max-height:60vh" }, shortcutsTable()),
+      el("div", { class: "btns" }, el("button", { class: "primary", onclick: () => close(null) }, "Close")));
+  });
+}
+const isModalOpen = () => { try { return !!document.querySelector("dialog:modal"); } catch { return false; } };
+const typingIn = t => t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
 document.addEventListener("keydown", e => {
-  if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "x") { e.preventDefault(); if (!document.querySelector(".extov") && root.children.length && !document.querySelector(".login")) startExtractor(); }
+  if (e.defaultPrevented || e.repeat) return;
+  if (document.querySelector(".extov") || !root.querySelector(".app")) return;
+  if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.code === "KeyL") { e.preventDefault(); renderLogin(); return; }
+  if (e.code === "Escape") {
+    if (isModalOpen()) return;
+    const free = [...document.querySelectorAll("dialog.free[open]")].pop();
+    if (free) { const b = free.querySelector(".dgrip button"); if (b) b.click(); } else if (cellSel) clearSel();
+    return;
+  }
+  if (e.ctrlKey || e.metaKey || e.altKey || typingIn(e.target) || D.settings.shortcutsOn === false || isModalOpen()) return;
+  const dg = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
+  if (dg && curType) {
+    const name = Object.keys(D.types[curType].lists)[+dg[1] - 1];
+    if (name) { e.preventDefault(); curList = name; query = ""; renderMain(); }
+    return;
+  }
+  const s = SC.find(x => x.code.includes(e.code) && (x.shift === null || x.shift === e.shiftKey));
+  if (s) { e.preventDefault(); s.run(); }
+});
+
+/* ---------- reorder icons ---------- */
+function mk(key, node) { node.dataset.key = key; return node; }
+function sortKeys(arr, saved) {
+  if (!saved) return arr;
+  const i = n => { const x = saved.indexOf(n.dataset.key); return x < 0 ? 999 : x; };
+  return [...arr].sort((a, b) => i(a) - i(b));
+}
+function saveOrder(group, keys) {
+  D.settings.order = D.settings.order || {};
+  D.settings.order[group] = keys; save();
+}
+function enableReorder(c, onSave) {
+  c.addEventListener("click", e => { if (c.classList.contains("editing")) { e.stopPropagation(); e.preventDefault(); } }, true);
+  c.addEventListener("pointerdown", e => {
+    if (!c.classList.contains("editing") || e.button > 0) return;
+    const item = e.target.closest("[data-key]");
+    if (!item || item.parentElement !== c) return;
+    e.preventDefault();
+    item.classList.add("dragging");
+    let over = null, after = false;
+    const clear = () => c.querySelectorAll(".drop-before,.drop-after").forEach(x => x.classList.remove("drop-before", "drop-after"));
+    const move = ev => {
+      const t = document.elementFromPoint(ev.clientX, ev.clientY), o = t && t.closest("[data-key]");
+      clear(); over = null;
+      if (!o || o === item || o.parentElement !== c) return;
+      const a = item.getBoundingClientRect(), b = o.getBoundingClientRect();
+      const sameRow = Math.abs(a.top + a.height / 2 - (b.top + b.height / 2)) < Math.min(a.height, b.height) / 2;
+      after = sameRow ? ev.clientX > b.left + b.width / 2 : ev.clientY > b.top + b.height / 2;
+      over = o; o.classList.add(after ? "drop-after" : "drop-before");
+    };
+    const up = () => {
+      document.removeEventListener("pointermove", move); document.removeEventListener("pointerup", up); document.removeEventListener("pointercancel", up);
+      item.classList.remove("dragging"); clear();
+      if (over) {
+        c.insertBefore(item, after ? over.nextSibling : over);
+        onSave([...c.children].filter(x => x.dataset.key).map(x => x.dataset.key));
+      }
+    };
+    document.addEventListener("pointermove", move); document.addEventListener("pointerup", up); document.addEventListener("pointercancel", up);
+  });
+}
+function reorderToggle(groups, title, cls = "") {
+  let on = false;
+  const b = el("button", { class: ("mini edit " + cls).trim(), title, type: "button" }, "✎");
+  b.addEventListener("click", () => {
+    on = !on; b.textContent = on ? "✓" : "✎"; b.classList.toggle("primary", on);
+    groups.forEach(g => g.node.classList.toggle("editing", on));
+  });
+  groups.forEach(g => enableReorder(g.node, g.onSave));
+  return b;
+}
+
+document.addEventListener("keydown", e => {
+  if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "x" && D.settings.extractOn !== false) { e.preventDefault(); if (!document.querySelector(".extov") && root.children.length && !document.querySelector(".login")) startExtractor(); }
 });
 function showExtracted(text) {
   if (!text.trim()) return toast("No text found in that area");
@@ -1784,6 +2080,99 @@ async function changePw() {
   const salt = newSalt();
   D.auth = { salt, hash: await hashPw(r[1], salt) }; save(); toast("Password changed");
 }
+
+/* ---------- permanent storage, auto backup, erase ---------- */
+const idb = (mode, fn) => new Promise((res, rej) => {
+  const o = indexedDB.open("cm_handles", 1);
+  o.onupgradeneeded = () => o.result.createObjectStore("h");
+  o.onerror = () => rej(o.error);
+  o.onsuccess = () => {
+    const tx = o.result.transaction("h", mode), r = fn(tx.objectStore("h"));
+    tx.oncomplete = () => res(r && r.result); tx.onerror = () => rej(tx.error);
+  };
+});
+const hashStr = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return h + ":" + s.length; };
+const pad2 = n => String(n).padStart(2, "0");
+function autoStatusText() {
+  const a = D.settings.auto;
+  if (!a || !a.status) return "No automatic backup yet";
+  return a.status + (a.last ? " (" + new Date(a.last).toLocaleString() + ")" : "");
+}
+async function writeToFolder(name, data, keep) {
+  const dir = await idb("readonly", s => s.get("dir"));
+  if (!dir) throw new Error("Choose a folder first");
+  if (await dir.queryPermission({ mode: "readwrite" }) !== "granted") { const e = new Error("Permission needed"); e.needPerm = true; throw e; }
+  const fh = await dir.getFileHandle(name, { create: true });
+  const w = await fh.createWritable(); await w.write(data); await w.close();
+  const names = [];
+  for await (const [n] of dir.entries()) if (/^campaign-auto-.*\.json$/.test(n)) names.push(n);
+  names.sort();
+  while (names.length > Math.max(1, keep || 10)) await dir.removeEntry(names.shift());
+}
+let autoBusy = false, permArmed = false;
+async function autoBackupRun(force) {
+  const a = D.settings.auto;
+  if (!a || autoBusy || (!a.on && !force)) return;
+  if (!force && !Object.keys(D.types).length) return;
+  autoBusy = true;
+  try {
+    const { data } = backupPayload(), h = hashStr(JSON.stringify(D.types)), t = new Date();
+    if (!force && h === a.hash) { a.last = Date.now(); save(); return; }
+    const day = `campaign-auto-${t.getFullYear()}-${pad2(t.getMonth() + 1)}-${pad2(t.getDate())}`;
+    const name = `${day}_${pad2(t.getHours())}-${pad2(t.getMinutes())}.json`;
+    if (a.where === "folder") await writeToFolder(name, data, a.keep);
+    else if (a.where === "onedrive") {
+      if (!msTokenInfo()) throw new Error("Microsoft account is not connected");
+      if (!navigator.onLine) throw new Error("No internet connection");
+      await oneDrivePut(day + ".json", data); await oneDrivePut("campaign-latest.json", data);
+    } else download(new Blob([data], { type: "application/json" }), name);
+    a.last = Date.now(); a.hash = h; a.status = "Backup saved"; save();
+    toast("Automatic backup saved");
+  } catch (e) {
+    if (e.needPerm) { a.status = "Waiting for permission. Click anywhere in the app."; save(); armPermClick(); }
+    else { a.status = "Failed: " + e.message; save(); toast("Automatic backup failed: " + e.message); }
+  } finally { autoBusy = false; }
+}
+function armPermClick() {
+  if (permArmed) return;
+  permArmed = true;
+  toast("Automatic backup needs your permission. Click anywhere to allow it.");
+  document.addEventListener("click", async () => {
+    permArmed = false;
+    try {
+      const dir = await idb("readonly", s => s.get("dir"));
+      if (dir && await dir.requestPermission({ mode: "readwrite" }) === "granted") autoBackupRun(true);
+    } catch {}
+  }, { once: true, capture: true });
+}
+setInterval(() => {
+  const a = D.settings.auto;
+  if (!a || !a.on || !root.querySelector(".app")) return;
+  if (Date.now() - (a.last || 0) >= (a.every || 60) * 60000) autoBackupRun(false);
+}, 30000);
+async function eraseAllData(closeSettings) {
+  const choice = await modal((d, close) => d.append(el("h3", {}, "Erase all data"),
+    el("p", {}, "Do you want to save a backup before erasing?"),
+    el("div", { class: "btns" },
+      el("button", { onclick: () => close(null) }, "Cancel"),
+      el("button", { onclick: () => close("no") }, "Erase without backup"),
+      el("button", { class: "primary", onclick: () => close("yes") }, "Back up first"))));
+  if (!choice) return;
+  if (choice === "yes") {
+    const { data, name } = backupPayload();
+    download(new Blob([data], { type: "application/json" }), name);
+    toast("Backup file saved to your downloads");
+    await new Promise(r => setTimeout(r, 1200));
+  }
+  const r = await form("Confirm erase", [{ label: "Type the word ERASE" }], "Erase everything");
+  if (!r || r[0].trim().toUpperCase() !== "ERASE") return toast("Nothing was erased");
+  D.types = {}; curType = null; curList = null; query = "";
+  if (D.settings.auto) D.settings.auto.hash = "";
+  save(); closeFloat();
+  if (closeSettings) closeSettings(null);
+  renderMain(); toast("All data erased");
+}
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
 applySettings();
 msHandleRedirect().catch(e => { pendingMsg = "Microsoft sign-in failed: " + e.message; }).then(renderLogin);

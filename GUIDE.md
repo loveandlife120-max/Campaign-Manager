@@ -15,8 +15,13 @@ Every section here has all the steps from start to finish, in order. Find the se
 - [ربط Gmail للإرسال المباشر | Connect Gmail for direct sending](#gmail)
 - [اسم المستخدم (User name) | User name](#username)
 - [تغيير الشكل والخط وحجم الأزرار | Change the look, font and button size](#appearance)
-- [استخراج النص من أي مكان (Text extractor) | Text extractor](#extractor)
+- [تغيير ترتيب الأيقونات | Change the order of the icons](#reorder)
+- [استخراج النص (Text extractor) | Text extractor](#extractor)
 - [تحريك النوافذ وتكبيرها | Move and resize windows](#windows)
+- [اختصارات الكيبورد | Keyboard shortcuts](#shortcuts)
+- [التخزين الدائم | Permanent storage](#storage)
+- [النسخ الاحتياطي التلقائي | Auto backup](#autobackup)
+- [مسح كل البيانات | Erase all data](#erase)
 - [إضافة dropdown list لخانة | Add a dropdown list to a field](#dropdown)
 - [تقرير Summary (أسبوعي وشهري) | Summary report (weekly and monthly)](#summary)
 - [إرسال خانات من الجدول لملاحظة | Send table cells to a note](#to-note)
@@ -325,7 +330,7 @@ After you close and reopen the app, a quick Google window appears before the fir
 ### العربية
 
 1. اضغط ⚙ من الجنب الأيمن.
-2. اختار User name من القايمة اللي على اليمين.
+2. اختار User name من القايمة اللي على الشمال.
 3. اكتب اسمك في خانة Name.
 4. اضغط Save.
 
@@ -336,7 +341,7 @@ After you close and reopen the app, a quick Google window appears before the fir
 ### English
 
 1. Click ⚙ on the right side.
-2. Choose User name from the list on the right.
+2. Choose User name from the list on the left.
 3. Type your name in the Name box.
 4. Click Save.
 
@@ -367,28 +372,87 @@ To remove it: ⚙, then User name, then Remove name and confirm. If you type ano
 
 Every change applies right away and is saved. The + and − signs on the right side make the font bigger or smaller in the whole app.
 
-<a id="extractor"></a>
-## استخراج النص من أي مكان (Text extractor) | Text extractor
+<a id="reorder"></a>
+## تغيير ترتيب الأيقونات | Change the order of the icons
 
 ### العربية
 
-1. اضغط 🔍 Extract text في الجنب الأيمن، أو اضغط Ctrl+Shift+X.
-2. اضغط واسحب مستطيل فوق الكلام اللي عايزه، في أي مكان في البرنامج: الجدول أو الإعدادات أو الملاحظات.
-3. سيب الماوس. هتظهر نافذة Extracted text والكلام اتنسخ تلقائي.
-4. تقدر تعدل الكلام، وتضغط Copy أو Send to note.
-5. اضغط Close للقفل.
+1. اختار المجموعة اللي عايز ترتبها: أيقونات الجنب الأيمن (⚙ و📝 و+ و− وأزرار Save / Share وOpen وExtract text) أو أزرار الجدول (Add وImport وExport وSummary وTo note) أو أزرار القوائم.
+2. اضغط علامة ✎ اللي جنب المجموعة: فوق الجنب الأيمن، أو جنب To note، أو بعد 🎨 في صف القوائم.
+3. هيظهر خط متقطع حوالين الأيقونات.
+4. اضغط على أيقونة واسحبها لحد مكانها الجديد، وسيبها.
+5. اضغط ✓ لما تخلص.
 
-لإلغاء الاختيار اضغط Esc. البرنامج بيقرا الكلام الظاهر قدامك بس، ومش بيقرا النص اللي جوه الصور.
+الترتيب بيتحفظ لوحده. ترتيب القوائم بيتحفظ مع النسخة الاحتياطية. لإرجاع ترتيب الأيقونات الأصلي: ⚙ Settings ثم Button and list size ثم Reset icon order.
 
 ### English
 
-1. Click 🔍 Extract text on the right side, or press Ctrl+Shift+X.
-2. Click and drag a box over the text you want, anywhere in the app: the table, the settings or the notes.
-3. Release the mouse. The Extracted text window appears and the text is copied automatically.
-4. You can edit the text, then click Copy or Send to note.
-5. Click Close to finish.
+1. Choose the group you want to arrange: the icons on the right side (⚙, 📝, +, −, and the Save / Share, Open and Extract text buttons), the table buttons (Add, Import, Export, Summary, To note), or the list buttons.
+2. Click the ✎ sign next to the group: at the top of the right side, next to To note, or after 🎨 in the lists row.
+3. A dashed line appears around the icons.
+4. Click an icon, drag it to its new place and release.
+5. Click ✓ when you are done.
 
-Press Esc to cancel. The app reads the text that is visible on the screen. It does not read text inside images.
+The order is saved automatically. The order of the lists is saved with the backup. To bring back the original icon order: ⚙ Settings, then Button and list size, then Reset icon order.
+
+<a id="extractor"></a>
+## استخراج النص (Text extractor) | Text extractor
+
+### العربية
+
+فيه طريقتين. الأولى بتقرا كلام البرنامج نفسه بالظبط. التانية بتقرا أي نافذة أو شاشة في الجهاز.
+
+لإظهار الزرار أو إخفائه من الشاشة الرئيسية: ⚙ Settings ثم Extract text، وعلّم أو شيل العلامة من Show the Extract text button. لما تخفيه، اختصار Ctrl+Shift+X بيتوقف كمان.
+
+الطريقة الأولى: كلام من داخل البرنامج
+
+1. اضغط 🔍 Extract text في الجنب الأيمن، أو اضغط Ctrl+Shift+X.
+2. اختار This app.
+3. اضغط واسحب مستطيل فوق الكلام اللي عايزه، في أي مكان في البرنامج: الجدول أو الإعدادات أو الملاحظات.
+4. سيب الماوس. هتظهر نافذة Extracted text والكلام اتنسخ تلقائي.
+5. تقدر تعدل الكلام، وتضغط Copy أو Send to note.
+6. اضغط Close للقفل.
+
+الطريقة التانية: كلام من أي برنامج أو نافذة تانية (OCR)
+
+1. افتح الشاشة أو النافذة اللي فيها الكلام، وخليها ظاهرة.
+2. ارجع للبرنامج واضغط 🔍 Extract text، أو Ctrl+Shift+X.
+3. اختار لغة الكلام من Language for the window or screen mode.
+4. اضغط Any window or screen.
+5. في نافذة المتصفح اختار الشاشة أو النافذة اللي فيها الكلام، واضغط Share.
+6. هتظهر صورة ثابتة للشاشة. اضغط واسحب مستطيل فوق الكلام اللي عايزه.
+7. استنى ثواني. أول مرة البرنامج بينزّل بيانات اللغة.
+8. هتظهر نافذة Extracted text والكلام اتنسخ تلقائي. راجعه قبل ما تستخدمه.
+
+الطريقة التانية محتاجة إنترنت وكروم أو إيدج على كمبيوتر. البرنامج بياخد صورة واحدة بس ويقفل المشاركة فورا. القراية من الصور مش دقيقة 100%، خصوصا الخط الصغير والعربي، فراجع النتيجة. لإلغاء أي اختيار اضغط Esc.
+
+### English
+
+There are two ways. The first reads the text of this app exactly. The second reads any window or screen on your device.
+
+To show or hide the button on the main screen: ⚙ Settings, then Extract text, and tick or untick Show the Extract text button. When it is hidden, the Ctrl+Shift+X shortcut stops too.
+
+Way one: text inside this app
+
+1. Click 🔍 Extract text on the right side, or press Ctrl+Shift+X.
+2. Choose This app.
+3. Click and drag a box over the text you want, anywhere in the app: the table, the settings or the notes.
+4. Release the mouse. The Extracted text window appears and the text is copied automatically.
+5. You can edit the text, then click Copy or Send to note.
+6. Click Close to finish.
+
+Way two: text from any other program or window (OCR)
+
+1. Open the screen or window that has the text and keep it visible.
+2. Go back to the app and click 🔍 Extract text, or press Ctrl+Shift+X.
+3. Choose the language of the text in Language for the window or screen mode.
+4. Click Any window or screen.
+5. In the browser window choose the screen or window that has the text and click Share.
+6. A still picture of the screen appears. Click and drag a box over the text you want.
+7. Wait a few seconds. The first time the app downloads the language data.
+8. The Extracted text window appears and the text is copied automatically. Check it before you use it.
+
+Way two needs internet and Chrome or Edge on a computer. The app takes one picture only and stops sharing right away. Reading text from pictures is not 100% accurate, especially small text and Arabic, so check the result. Press Esc to cancel at any point.
 
 <a id="windows"></a>
 ## تحريك النوافذ وتكبيرها | Move and resize windows
@@ -412,6 +476,162 @@ Press Esc to cancel. The app reads the text that is visible on the screen. It do
 5. Notes: click 📝 and move the window by its bar the same way.
 
 The Settings, Summary, Cloud and email, Gmail setup, Extracted text and Notes windows do not block the rest of the app, so you can keep working with them open. Quick windows such as a confirmation wait for your answer first.
+
+<a id="shortcuts"></a>
+## اختصارات الكيبورد | Keyboard shortcuts
+
+### العربية
+
+اضغط ? في أي وقت عشان تشوف القايمة جوه البرنامج. الاختصارات بحرف واحد بتشتغل بس لما مش بتكتب في خانة، وبتتبع مكان الزرار على الكيبورد، فبتشتغل مع الكيبورد العربي كمان.
+
+| الاختصار | الوظيفة |
+|---|---|
+| `/` | الذهاب لخانة البحث |
+| `A` | إضافة سجل |
+| `I` | استيراد من Excel أو Word |
+| `E` | تصدير إلى Excel أو Word |
+| `S` | تقرير Summary |
+| `T` | إرسال الخانات المحددة لملاحظة |
+| `N` | فتح أو قفل نافذة الملاحظات |
+| `B` | حفظ ومشاركة نسخة احتياطية (Save / Share) |
+| `O` | فتح نسخة احتياطية (Open) |
+| `X` | استخراج النص (Extract text) |
+| `,` | الإعدادات (Settings) |
+| `H` | الدليل (Help and guides) |
+| `+` | تكبير |
+| `−` | تصغير |
+| `L` | قايمة جديدة |
+| `C` | نوع campaign جديد |
+| `[` | نوع campaign اللي قبله |
+| `]` | نوع campaign اللي بعده |
+| `1 to 9` | فتح القايمة رقم 1 لحد 9 |
+| `D` | تغيير الثيم (فاتح، غامق، أزرق) |
+| `?` | عرض الاختصارات |
+| `Ctrl+Shift+X` | استخراج النص من أي مكان |
+| `Ctrl+Shift+L` | قفل البرنامج |
+| `Ctrl+A` | تحديد كل خانات الجدول |
+| `Ctrl+C` | نسخ الخانات المحددة |
+| `Esc` | قفل آخر نافذة، أو إلغاء تحديد الخانات |
+| `Enter` | الحفظ في النماذج |
+| `↑ ↓ then Enter` | اختيار اسم من dropdown list |
+
+لإيقاف الاختصارات اللي بحرف واحد: ⚙ Settings ثم Keyboard shortcuts وشيل العلامة. اختصارات Ctrl بتفضل شغالة.
+
+### English
+
+Press ? at any time to see the list inside the app. The single-key shortcuts work only when you are not typing in a box, and they follow the key position, so they also work on an Arabic keyboard.
+
+| Shortcut | Action |
+|---|---|
+| `/` | Go to the search box |
+| `A` | Add a record |
+| `I` | Import from Excel or Word |
+| `E` | Export to Excel or Word |
+| `S` | Summary report |
+| `T` | Send the selected cells to a note |
+| `N` | Show or hide the notes window |
+| `B` | Save / Share backup |
+| `O` | Open a backup |
+| `X` | Extract text |
+| `,` | Settings |
+| `H` | Help and guides |
+| `+` | Zoom in |
+| `−` | Zoom out |
+| `L` | New list |
+| `C` | New campaign type |
+| `[` | Previous campaign type |
+| `]` | Next campaign type |
+| `1 to 9` | Open list number 1 to 9 |
+| `D` | Change the theme (light, dark, blue) |
+| `?` | Show the keyboard shortcuts |
+| `Ctrl+Shift+X` | Extract text from any place |
+| `Ctrl+Shift+L` | Lock the app |
+| `Ctrl+A` | Select all the table cells |
+| `Ctrl+C` | Copy the selected cells |
+| `Esc` | Close the top window, or clear the cell selection |
+| `Enter` | Save in a form |
+| `↑ ↓ then Enter` | Pick a name from a dropdown list |
+
+To turn off the single-key shortcuts: ⚙ Settings, then Keyboard shortcuts, and untick the box. The Ctrl shortcuts stay on.
+
+<a id="storage"></a>
+## التخزين الدائم | Permanent storage
+
+### العربية
+
+بيطلب من المتصفح إنه ما يمسحش بياناتك لو الجهاز قلّت فيه المساحة.
+
+1. اضغط ⚙ Settings.
+2. اختار Permanent storage من القايمة اللي على الشمال.
+3. اقرا الحالة: ON أو OFF.
+4. لو OFF اضغط Request permanent storage.
+5. لو المتصفح رفض، ثبّت البرنامج على الجهاز وافتحه كذا مرة، وجرّب تاني.
+
+التخزين الدائم مش بديل للنسخ الاحتياطي. استخدم معاه Auto backup.
+
+### English
+
+This asks the browser not to delete your data when the device runs low on space.
+
+1. Click ⚙ Settings.
+2. Choose Permanent storage from the list on the left.
+3. Read the status: ON or OFF.
+4. If it is OFF, click Request permanent storage.
+5. If the browser refuses, install the app on the device, open it a few times, and try again.
+
+Permanent storage does not replace backups. Use Auto backup with it.
+
+<a id="autobackup"></a>
+## النسخ الاحتياطي التلقائي | Auto backup
+
+### العربية
+
+1. اضغط ⚙ Settings.
+2. اختار Auto backup من القايمة اللي على الشمال.
+3. علّم Turn on automatic backup.
+4. اختار من Every كل قد إيه تتعمل النسخة: 15 دقيقة أو ساعة أو 6 ساعات أو يوم أو أسبوع.
+5. اختار من Save to مكان الحفظ: Folder on this computer أو OneDrive أو Downloads folder.
+6. لو اخترت Folder: اضغط Choose folder واختار فولدر جديد فاضي، مش Downloads ولا Desktop، ووافق على الإذن. وحدد عدد النسخ اللي تفضل في Keep the last.
+7. لو اخترت OneDrive: اربط حساب مايكروسوفت الأول من Cloud and email.
+8. اضغط Back up now عشان تجرب. الحالة بتظهر تحت الزرار.
+
+النسخة بتتعمل بس والبرنامج مفتوح وانت داخل بكلمة السر، وبس لو في تغيير من آخر نسخة. لو المتصفح طلب إذن بعد ما فتحت البرنامج، اضغط أي مكان فيه. خيار Folder شغال في كروم وإيدج على الكمبيوتر بس. خيار Downloads folder بينزّل ملف جديد كل مرة.
+
+### English
+
+1. Click ⚙ Settings.
+2. Choose Auto backup from the list on the left.
+3. Tick Turn on automatic backup.
+4. Choose how often from Every: 15 minutes, 1 hour, 6 hours, 1 day or 1 week.
+5. Choose where to save from Save to: Folder on this computer, OneDrive or Downloads folder.
+6. If you chose Folder: click Choose folder, pick a new empty folder (not Downloads or Desktop), and allow the permission. Set how many files to keep in Keep the last.
+7. If you chose OneDrive: connect your Microsoft account first from Cloud and email.
+8. Click Back up now to test it. The status shows under the button.
+
+A backup is made only while the app is open and unlocked, and only when something changed since the last one. If the browser asks for permission after you open the app, click anywhere in it. The Folder option works in Chrome and Edge on a computer only. The Downloads folder option saves a new file each time.
+
+<a id="erase"></a>
+## مسح كل البيانات | Erase all data
+
+### العربية
+
+1. اضغط ⚙ Settings.
+2. اختار Erase all data من القايمة اللي على الشمال.
+3. اضغط Erase all data...
+4. اختار Back up first لو عايز نسخة قبل المسح، وهتتنزل كملف. أو اختار Erase without backup.
+5. اكتب ERASE واضغط Erase everything.
+
+المسح بيحذف كل الأنواع والقوايم والسجلات والملاحظات على الجهاز ده. الإعدادات وكلمة السر والاسم بيفضلوا. المسح مبيترجعش من غير نسخة احتياطية.
+
+### English
+
+1. Click ⚙ Settings.
+2. Choose Erase all data from the list on the left.
+3. Click Erase all data...
+4. Choose Back up first if you want a backup before erasing. It downloads as a file. Or choose Erase without backup.
+5. Type ERASE and click Erase everything.
+
+This deletes all campaign types, lists, records and notes on this device. Your settings, password and name stay. Erasing cannot be undone without a backup.
 
 <a id="dropdown"></a>
 ## إضافة dropdown list لخانة | Add a dropdown list to a field
@@ -507,6 +727,7 @@ The text is added on the line right after the last text in the note, with no emp
 - نافذة تسجيل الدخول مش بتظهر: اسمح للنوافذ المنبثقة (popups) للموقع في المتصفح.
 - الإيميل المباشر بيفشل: لو النسخة أكتر من 2.5 ميجا احفظها كملف أو ارفعها على OneDrive.
 - مفيش أنواع campaign: ده طبيعي في البداية. اضغط ＋ تحت Campaign type وضيف اللي تحتاجه.
+- استخراج النص من أي نافذة: لو مفيش حاجة بتظهر أو ظهر خطأ، اتأكد إن فيه إنترنت وإنك بتستخدم كروم أو إيدج على كمبيوتر ووافقت على Share.
 
 ### English
 
@@ -522,3 +743,4 @@ The text is added on the line right after the last text in the note, with no emp
 - The sign-in window does not appear: allow popups for the site in the browser.
 - Direct email fails: if the backup is over 2.5 MB save it as a file or upload it to OneDrive.
 - There are no campaign types: this is normal at the start. Click ＋ under Campaign type and add what you need.
+- Text extractor for any window: if nothing appears or you get an error, make sure you have internet, you use Chrome or Edge on a computer, and you clicked Share.
