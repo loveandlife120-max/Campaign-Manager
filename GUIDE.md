@@ -19,6 +19,7 @@ Every section here has all the steps from start to finish, in order. Find the se
 - [استخراج النص (Text extractor) | Text extractor](#extractor)
 - [تحريك النوافذ وتكبيرها | Move and resize windows](#windows)
 - [اختصارات الكيبورد | Keyboard shortcuts](#shortcuts)
+- [النسخة الاحتياطية: بيانات بس ولا كل حاجة | Backup: data only or everything](#backup-scope)
 - [التخزين الدائم | Permanent storage](#storage)
 - [النسخ الاحتياطي التلقائي | Auto backup](#autobackup)
 - [مسح كل البيانات | Erase all data](#erase)
@@ -554,6 +555,39 @@ Press ? at any time to see the list inside the app. The single-key shortcuts wor
 
 To turn off the single-key shortcuts: ⚙ Settings, then Keyboard shortcuts, and untick the box. The Ctrl shortcuts stay on.
 
+<a id="backup-scope"></a>
+## النسخة الاحتياطية: بيانات بس ولا كل حاجة | Backup: data only or everything
+
+### العربية
+
+لما تحفظ أو تبعت أو ترفع نسخة بإيدك، البرنامج بيسألك إيه اللي تدخل فيها.
+
+1. اضغط 💾 Save / Share.
+2. اختار الطريقة: ملف، أو إيميل، أو OneDrive.
+3. هتظهر نافذة What should the backup include?
+4. اختار Data only لو عايز الأنواع والقوايم والسجلات والملاحظات بس.
+5. أو اختار Data and everything else لو عايز معاهم الإعدادات: الثيم وترتيب الأيقونات والاسم وإعدادات Cloud and email (الـ Client ID والإيميل) وخيارات النسخ التلقائي.
+6. كمل الخطوات زي العادة.
+
+النسخة الكاملة اسمها بينتهي بـ full. كلمة السر وتسجيل الدخول مبيتحفظوش فيها أبدا، فلازم تعمل كلمة سر وتضغط Connect من جديد على الجهاز التاني.
+
+لما تفتح نسخة فيها إعدادات بزرار Open أو Merge from OneDrive، البرنامج بيدمج البيانات الأول، وبعدين يسألك: Data only أو Apply settings. لو اخترت Apply settings، إعدادات الجهاز بتتبدل بإعدادات النسخة. الاسم بيفضل لو النسخة مفيهاش اسم. لو النسخة كانت بتحفظ النسخ التلقائي في فولدر على جهاز تاني، بيتقفل عندك وتختار فولدر من Auto backup.
+
+### English
+
+When you save, send or upload a backup by hand, the app asks what to put in it.
+
+1. Click 💾 Save / Share.
+2. Choose the way: file, email or OneDrive.
+3. The window What should the backup include? appears.
+4. Choose Data only for the campaign types, lists, records and notes only.
+5. Or choose Data and everything else to add your settings: theme, icon order, name, Cloud and email setup (Client ID and email address) and auto backup options.
+6. Continue as usual.
+
+The file name of a full backup ends with full. Your password and your sign-in are never saved in it, so on the other device you must create a password and click Connect again.
+
+When you open a backup that has settings with Open or Merge from OneDrive, the app merges the data first, then asks: Data only or Apply settings. If you choose Apply settings, the settings on this device are replaced by the ones in the backup. Your name stays if the backup has no name. If the backup saved its auto backups to a folder on another device, auto backup is turned off here and you choose a folder again in Auto backup.
+
 <a id="storage"></a>
 ## التخزين الدائم | Permanent storage
 
@@ -591,9 +625,10 @@ Permanent storage does not replace backups. Use Auto backup with it.
 3. علّم Turn on automatic backup.
 4. اختار من Every كل قد إيه تتعمل النسخة: 15 دقيقة أو ساعة أو 6 ساعات أو يوم أو أسبوع.
 5. اختار من Save to مكان الحفظ: Folder on this computer أو OneDrive أو Downloads folder.
-6. لو اخترت Folder: اضغط Choose folder واختار فولدر جديد فاضي، مش Downloads ولا Desktop، ووافق على الإذن. وحدد عدد النسخ اللي تفضل في Keep the last.
-7. لو اخترت OneDrive: اربط حساب مايكروسوفت الأول من Cloud and email.
-8. اضغط Back up now عشان تجرب. الحالة بتظهر تحت الزرار.
+6. اختار من Include: Data only أو Data and everything else.
+7. لو اخترت Folder: اضغط Choose folder واختار فولدر جديد فاضي، مش Downloads ولا Desktop، ووافق على الإذن. وحدد عدد النسخ اللي تفضل في Keep the last.
+8. لو اخترت OneDrive: اربط حساب مايكروسوفت الأول من Cloud and email.
+9. اضغط Back up now عشان تجرب. الحالة بتظهر تحت الزرار.
 
 النسخة بتتعمل بس والبرنامج مفتوح وانت داخل بكلمة السر، وبس لو في تغيير من آخر نسخة. لو المتصفح طلب إذن بعد ما فتحت البرنامج، اضغط أي مكان فيه. خيار Folder شغال في كروم وإيدج على الكمبيوتر بس. خيار Downloads folder بينزّل ملف جديد كل مرة.
 
@@ -604,9 +639,10 @@ Permanent storage does not replace backups. Use Auto backup with it.
 3. Tick Turn on automatic backup.
 4. Choose how often from Every: 15 minutes, 1 hour, 6 hours, 1 day or 1 week.
 5. Choose where to save from Save to: Folder on this computer, OneDrive or Downloads folder.
-6. If you chose Folder: click Choose folder, pick a new empty folder (not Downloads or Desktop), and allow the permission. Set how many files to keep in Keep the last.
-7. If you chose OneDrive: connect your Microsoft account first from Cloud and email.
-8. Click Back up now to test it. The status shows under the button.
+6. Choose from Include: Data only or Data and everything else.
+7. If you chose Folder: click Choose folder, pick a new empty folder (not Downloads or Desktop), and allow the permission. Set how many files to keep in Keep the last.
+8. If you chose OneDrive: connect your Microsoft account first from Cloud and email.
+9. Click Back up now to test it. The status shows under the button.
 
 A backup is made only while the app is open and unlocked, and only when something changed since the last one. If the browser asks for permission after you open the app, click anywhere in it. The Folder option works in Chrome and Edge on a computer only. The Downloads folder option saves a new file each time.
 

@@ -1134,11 +1134,46 @@ function msScopes() {
   const c = msCfg();
   return ["User.Read", c.account === "work" ? "Files.ReadWrite" : "Files.ReadWrite.AppFolder", "offline_access", ...(c.useMail ? ["Mail.Send"] : [])].join(" ");
 }
-function backupPayload() {
-  return {
-    data: JSON.stringify({ app: "campaign-manager", version: 1, date: new Date().toISOString(), types: D.types }),
-    name: `campaign-backup-${new Date().toISOString().slice(0, 10)}.json`
+function exportSettings() {
+  const clean = v => {
+    if (Array.isArray(v)) return v.map(clean);
+    if (v && typeof v === "object") { const o = {}; for (const [k, x] of Object.entries(v)) if (!/token|secret|password/i.test(k)) o[k] = clean(x); return o; }
+    return v;
   };
+  const s = clean(JSON.parse(JSON.stringify(D.settings)));
+  if (s.auto) { delete s.auto.hash; delete s.auto.last; delete s.auto.status; delete s.auto.folderName; }
+  return s;
+}
+function backupPayload(scope = "data") {
+  const o = { app: "campaign-manager", version: 1, scope, date: new Date().toISOString(), types: D.types };
+  if (scope === "all") o.settings = exportSettings();
+  return { data: JSON.stringify(o), name: `campaign-backup-${new Date().toISOString().slice(0, 10)}${scope === "all" ? "-full" : ""}.json` };
+}
+function askBackupScope() {
+  return modal((d, close) => d.append(el("h3", {}, "What should the backup include?"),
+    el("button", { class: "bigopt", onclick: () => close("data") }, el("b", {}, "Data only"),
+      el("small", {}, "Campaign types, lists, records and notes.")),
+    el("button", { class: "bigopt", onclick: () => close("all") }, el("b", {}, "Data and everything else"),
+      el("small", {}, "Also your settings: theme, icon order, user name, Cloud and email setup (Client IDs and email address) and auto backup options. Not your password and not your sign-in.")),
+    el("div", { class: "btns" }, el("button", { onclick: () => close(null) }, "Cancel"))));
+}
+async function offerSettings(j) {
+  if (!j || !j.settings || typeof j.settings !== "object") return;
+  const yes = await modal((d, close) => d.append(el("h3", {}, "Settings found in this backup"),
+    el("p", {}, "This backup also has settings: theme, icon order, user name, Cloud and email setup and auto backup options. Apply them on this device?"),
+    el("div", { class: "btns" },
+      el("button", { onclick: () => close(false) }, "Data only"),
+      el("button", { class: "primary", onclick: () => close(true) }, "Apply settings"))));
+  if (!yes) return;
+  const inc = JSON.parse(JSON.stringify(j.settings));
+  if (!inc.userName) delete inc.userName;
+  if (inc.auto) {
+    inc.auto = { ...inc.auto, last: 0, hash: "", folderName: "" };
+    if (inc.auto.where === "folder") { inc.auto.where = "download"; inc.auto.on = false; }
+  }
+  Object.assign(D.settings, inc);
+  save(); applySettings(); renderMain();
+  toast("Settings applied. Connect your account again if you use Cloud and email.");
 }
 async function msConnect() {
   const c = msCfg();
@@ -1223,7 +1258,8 @@ async function oneDrivePut(name, data) {
 }
 async function uploadOneDrive() {
   if (!msTokenInfo()) { toast("Connect your Microsoft account first"); return openCloudSettings(); }
-  const { data, name } = backupPayload();
+  const scope = await askBackupScope(); if (!scope) return;
+  const { data, name } = backupPayload(scope);
   if (!navigator.onLine) { download(new Blob([data], { type: "application/json" }), name); return toast("No internet. The backup was saved as a file instead."); }
   try {
     toast("Uploading to OneDrive...");
@@ -1244,6 +1280,7 @@ async function mergeFromOneDrive() {
     const st = mergeTypes(j.types);
     save(); renderMain();
     toast(`Added ${st.rows} record(s), filled ${st.filled} blank field(s), ${st.lists} new list(s)`);
+    await offerSettings(j);
   } catch (e) { toast(e.status === 404 ? "No backup on OneDrive yet. Upload one first." : "Merge failed: " + e.message); }
 }
 async function graphSendMail(to, name, data) {
@@ -1365,12 +1402,13 @@ function openGmailSettings() {
 
 async function emailBackup() {
   const c = msCfg();
+  const scope = await askBackupScope(); if (!scope) return;
   const r = await form("Send backup by email", [{ label: "To (email address)", value: c.email || "", type: "email" }], "Send");
   if (!r || !r[0]) return;
   if (!/^[^\s<>@,;]+@[^\s<>@,;]+$/.test(r[0])) return toast("That email address does not look right");
   c.email = r[0]; save();
   if ((c.mailProvider || "microsoft") === "google") loadGsi().catch(() => {});
-  const { data, name } = backupPayload();
+  const { data, name } = backupPayload(scope);
   const file = new File([data], name, { type: "application/json" });
   if (!navigator.onLine) { download(file, name); return toast("No internet. The backup was saved as a file instead."); }
   const g = D.settings.g || {};
@@ -1446,8 +1484,8 @@ function openCloudSettings() {
 
 /* ---------- backup / share / merge ---------- */
 async function shareFile() {
-  const data = JSON.stringify({ app: "campaign-manager", version: 1, date: new Date().toISOString(), types: D.types });
-  const name = `campaign-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  const scope = await askBackupScope(); if (!scope) return;
+  const { data, name } = backupPayload(scope);
   const file = new File([data], name, { type: "application/json" });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
     try { await navigator.share({ files: [file], title: "Campaign backup" }); return; }
@@ -1526,6 +1564,7 @@ function openBackup() {
       const st = mergeTypes(j.types);
       save(); renderMain();
       toast(`Added ${st.rows} record(s), filled ${st.filled} blank field(s), ${st.lists} new list(s)`);
+      await offerSettings(j);
     } catch (e) { toast("Open failed: " + e.message); }
   };
   inp.click();
@@ -1654,6 +1693,7 @@ function openSettings(start) {
         return [el("h3", {}, "Auto backup"),
           chk(a.on === true, "Turn on automatic backup", v => { a.on = v; save(); }),
           row("Every", sel([[15, "15 minutes"], [60, "1 hour"], [360, "6 hours"], [1440, "1 day"], [10080, "1 week"]], a.every, v => { a.every = +v; save(); })),
+          row("Include", sel([["data", "Data only"], ["all", "Data and everything else"]], a.scope || "data", v => { a.scope = v; a.hash = ""; save(); })),
           row("Save to", sel(whereOpts, a.where, v => { a.where = v; save(); sync(); })),
           folderBox,
           el("div", { class: "btns", style: "justify-content:flex-start" },
@@ -2116,7 +2156,7 @@ async function autoBackupRun(force) {
   if (!force && !Object.keys(D.types).length) return;
   autoBusy = true;
   try {
-    const { data } = backupPayload(), h = hashStr(JSON.stringify(D.types)), t = new Date();
+    const { data } = backupPayload(a.scope === "all" ? "all" : "data"), h = hashStr(JSON.stringify(D.types) + (a.scope === "all" ? JSON.stringify(exportSettings()) : "")), t = new Date();
     if (!force && h === a.hash) { a.last = Date.now(); save(); return; }
     const day = `campaign-auto-${t.getFullYear()}-${pad2(t.getMonth() + 1)}-${pad2(t.getDate())}`;
     const name = `${day}_${pad2(t.getHours())}-${pad2(t.getMinutes())}.json`;
@@ -2159,7 +2199,8 @@ async function eraseAllData(closeSettings) {
       el("button", { class: "primary", onclick: () => close("yes") }, "Back up first"))));
   if (!choice) return;
   if (choice === "yes") {
-    const { data, name } = backupPayload();
+    const scope = await askBackupScope(); if (!scope) return;
+    const { data, name } = backupPayload(scope);
     download(new Blob([data], { type: "application/json" }), name);
     toast("Backup file saved to your downloads");
     await new Promise(r => setTimeout(r, 1200));
